@@ -8,3 +8,4 @@ dist/
 .vscode/*
 .idea/
 firmware/**/build/
+firebase-debug.log
