@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>ReBin Station</title>
+  </head>
+  <body>
+    <header class="bar">
+      <div class="brand"><span class="logo">♻</span> ReBin <small>station</small></div>
+      <div class="chips">
+        <span class="chip" id="chip-nano">Nano: …</span>
+        <span class="chip" id="chip-net">Cloud: …</span>
+        <span class="chip" id="chip-esp">ESP32: not connected</span>
+        <span class="chip" id="chip-fb">Firebase: …</span>
+      </div>
+    </header>
+
+    <main class="grid">
+      <section class="panel">
+        <div class="viewport">
+          <img id="frame" alt="" hidden />
+          <video id="video" playsinline muted hidden></video>
+          <div id="placeholder" class="placeholder">Connect the ESP32 station, or use a webcam / photo to try ReBin.</div>
+        </div>
+        <div class="actions">
+          <button id="btn-esp" class="primary">Connect ESP32 (USB)</button>
+          <button id="btn-cam">Use webcam</button>
+          <label class="button">Upload photo<input id="file" type="file" accept="image/*" hidden /></label>
+          <button id="btn-scan" class="accent" disabled>Scan item</button>
+        </div>
+        <p class="hint">Tip: on the ESP32 board, press the button to scan. The station speaks the answer.</p>
+      </section>
+
+      <section class="panel">
+        <div id="result" class="result idle">
+          <div class="bin" id="r-bin">Waiting for an item…</div>
+          <div class="item" id="r-item"></div>
+          <div class="tip" id="r-tip"></div>
+          <div class="prep" id="r-prep"></div>
+          <div class="meta">
+            <span id="r-source" class="badge"></span>
+            <span id="r-conf"></span>
+          </div>
+        </div>
+        <h3>Routing trace</h3>
+        <ol id="trace" class="trace"></ol>
+      </section>
+
+      <section class="panel wide">
+        <div class="stats" id="stats"></div>
+        <div class="report-row">
+          <button id="btn-report">Generate weekly impact report</button>
+          <span id="report-src" class="badge"></span>
+        </div>
+        <div id="report" class="report"></div>
+      </section>
+    </main>
+    <footer class="foot">
+      Built from e-waste to fight waste · Firebase AI Logic hybrid inference ·
+      <a href="/display.html">Display view</a>
+    </footer>
+    <script type="module" src="/src/station.ts"></script>
+  </body>
+</html>
