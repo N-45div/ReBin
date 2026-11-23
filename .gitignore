@@ -1,0 +1,10 @@
+node_modules/
+dist/
+.env.local
+.env.*.local
+*.log
+.firebase/
+.DS_Store
+.vscode/*
+.idea/
+firmware/**/build/
