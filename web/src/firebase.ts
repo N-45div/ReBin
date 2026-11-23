@@ -1,0 +1,101 @@
+// Firebase bootstrap: App, App Check, Auth, Firestore, Remote Config, AI Logic.
+import { initializeApp } from "firebase/app";
+import { initializeAppCheck, ReCaptchaEnterpriseProvider } from "firebase/app-check";
+import { getAuth, signInAnonymously, onAuthStateChanged, type User } from "firebase/auth";
+import { initializeFirestore, persistentLocalCache, persistentMultipleTabManager } from "firebase/firestore";
+import { getRemoteConfig, fetchAndActivate, getValue } from "firebase/remote-config";
+import { getAI, GoogleAIBackend } from "firebase/ai";
+import { DEFAULT_RULES, type CityRules } from "./rules";
+
+const env = import.meta.env;
+
+export const firebaseConfig = {
+  apiKey: env.VITE_FIREBASE_API_KEY,
+  authDomain: env.VITE_FIREBASE_AUTH_DOMAIN,
+  projectId: env.VITE_FIREBASE_PROJECT_ID,
+  storageBucket: env.VITE_FIREBASE_STORAGE_BUCKET,
+  messagingSenderId: env.VITE_FIREBASE_MESSAGING_SENDER_ID,
+  appId: env.VITE_FIREBASE_APP_ID,
+};
+
+export const isConfigured = Boolean(firebaseConfig.apiKey && firebaseConfig.projectId);
+
+export const app = initializeApp(firebaseConfig);
+
+// App Check is enforced for Firebase AI Logic. In local dev we use a debug token
+// (the hackathon accepts these); in production a reCAPTCHA Enterprise key.
+if (env.VITE_APPCHECK_DEBUG_TOKEN || !env.VITE_RECAPTCHA_ENTERPRISE_KEY) {
+  (self as any).FIREBASE_APPCHECK_DEBUG_TOKEN = env.VITE_APPCHECK_DEBUG_TOKEN || true;
+}
+export const appCheck = initializeAppCheck(app, {
+  provider: new ReCaptchaEnterpriseProvider(env.VITE_RECAPTCHA_ENTERPRISE_KEY || "debug-mode"),
+  isTokenAutoRefreshEnabled: true,
+});
+
+// Offline-first Firestore: events written while the station is offline are queued
+// on disk and synced when connectivity returns.
+export const db = initializeFirestore(app, {
+  localCache: persistentLocalCache({ tabManager: persistentMultipleTabManager() }),
+});
+
+export const auth = getAuth(app);
+export const ai = getAI(app, { backend: new GoogleAIBackend() });
+
+export function ensureSignedIn(): Promise<User> {
+  return new Promise((resolve, reject) => {
+    const off = onAuthStateChanged(auth, (u) => {
+      if (u) { off(); resolve(u); }
+    });
+    signInAnonymously(auth).catch((e) => { off(); reject(e); });
+  });
+}
+
+// ---------- Remote Config: routing knobs + city segregation rules ----------
+export type Settings = {
+  city: string;
+  rules: CityRules;
+  classifyMode: "PREFER_ON_DEVICE" | "ONLY_ON_DEVICE" | "PREFER_IN_CLOUD" | "ONLY_IN_CLOUD";
+  escalateBelow: number;          // confidence threshold for cloud escalation
+  cloudFallbackModel: string;     // used when on-device is unavailable
+  escalationModel: string;        // stronger model for hard items
+  reportModel: string;            // weekly impact report
+};
+
+const defaults: Settings = {
+  city: "bengaluru",
+  rules: DEFAULT_RULES,
+  classifyMode: "PREFER_ON_DEVICE",
+  escalateBelow: 0.6,
+  cloudFallbackModel: "gemini-3.5-flash-lite",
+  escalationModel: "gemini-3.8-flash",
+  reportModel: "gemini-3.8-flash",
+};
+
+export let settings: Settings = { ...defaults };
+
+export async function loadSettings(): Promise<Settings> {
+  const rc = getRemoteConfig(app);
+  rc.settings.minimumFetchIntervalMillis = env.DEV ? 10_000 : 600_000;
+  rc.defaultConfig = {
+    city: defaults.city,
+    city_rules_json: JSON.stringify(defaults.rules),
+    classify_mode: defaults.classifyMode,
+    escalate_below: defaults.escalateBelow,
+    cloud_fallback_model: defaults.cloudFallbackModel,
+    escalation_model: defaults.escalationModel,
+    report_model: defaults.reportModel,
+  };
+  try { await fetchAndActivate(rc); } catch (e) { console.warn("Remote Config fetch failed; using cached/defaults", e); }
+  let rules = defaults.rules;
+  try { rules = JSON.parse(getValue(rc, "city_rules_json").asString()); } catch { /* keep defaults */ }
+  settings = {
+    city: getValue(rc, "city").asString(),
+    rules,
+    classifyMode: getValue(rc, "classify_mode").asString() as Settings["classifyMode"],
+    escalateBelow: getValue(rc, "escalate_below").asNumber(),
+    cloudFallbackModel: getValue(rc, "cloud_fallback_model").asString(),
+    escalationModel: getValue(rc, "escalation_model").asString(),
+    reportModel: getValue(rc, "report_model").asString(),
+  };
+  return settings;
+}
