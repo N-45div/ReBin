@@ -1,0 +1,17 @@
+{
+  "hosting": {
+    "public": "web/dist",
+    "ignore": ["firebase.json", "**/.*", "**/node_modules/**"],
+    "predeploy": ["npm --prefix web run build"],
+    "headers": [
+      {
+        "source": "**",
+        "headers": [{ "key": "Permissions-Policy", "value": "serial=(self), camera=(self)" }]
+      }
+    ]
+  },
+  "firestore": {
+    "rules": "firestore.rules",
+    "indexes": "firestore.indexes.json"
+  }
+}

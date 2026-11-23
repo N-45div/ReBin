@@ -1,0 +1,20 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Scan events from bin stations. Anyone signed in (anonymous auth is fine)
+    // can read a station's feed; writes must be well-formed and attributed.
+    match /stations/{stationId}/scans/{scanId} {
+      allow read: if request.auth != null;
+      allow create: if request.auth != null
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.category in
+           ['wet', 'dry_recyclable', 'dry_reject', 'sanitary', 'hazardous', 'e_waste', 'unknown']
+        && request.resource.data.source in ['ON_DEVICE', 'IN_CLOUD']
+        && request.resource.data.confidence is number
+        && request.resource.data.massG is int && request.resource.data.massG < 100000
+        && request.resource.data.item is string && request.resource.data.item.size() < 200
+        && request.resource.data.createdAt == request.time;
+      allow update, delete: if false;
+    }
+  }
+}
