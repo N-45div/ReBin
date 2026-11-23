@@ -6,8 +6,8 @@ export default defineConfig({
     target: "es2022",
     rollupOptions: {
       input: {
-        station: resolve(__dirname, "index.html"),
-        display: resolve(__dirname, "display.html"),
+        station: resolve(import.meta.dirname, "index.html"),
+        display: resolve(import.meta.dirname, "display.html"),
       },
     },
   },
