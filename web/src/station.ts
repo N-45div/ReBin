@@ -1,6 +1,6 @@
 import "./style.css";
 import { ensureSignedIn, isConfigured, loadSettings, settings } from "./firebase";
-import { classify, impactReport, onDeviceStatus, type ClassifyResult } from "./ai";
+import { classify, downloadOnDeviceModel, impactReport, onDeviceStatus, type ClassifyResult } from "./ai";
 import { Station, bytesToBase64 } from "./serial";
 import { captureJpeg, fileToJpeg, speak, startCamera } from "./camera";
 import { computeStats, saveScan, watchScans } from "./store";
@@ -23,11 +23,29 @@ function chip(id: string, text: string, state: "ok" | "warn" | "off") {
   el.dataset.state = state;
 }
 
+let downloading = false;
 async function refreshStatus() {
   const nano = await onDeviceStatus();
-  chip("chip-nano", `Nano: ${nano}`, nano === "available" ? "ok" : nano === "unavailable" ? "off" : "warn");
+  if (!downloading) {
+    const label = nano === "downloadable" ? "Nano: downloadable — click to download" : `Nano: ${nano}`;
+    chip("chip-nano", label, nano === "available" ? "ok" : nano === "unavailable" ? "off" : "warn");
+  }
   chip("chip-net", navigator.onLine ? "Cloud: online" : "Cloud: offline", navigator.onLine ? "ok" : "off");
 }
+$("chip-nano").onclick = async () => {
+  if (downloading || (await onDeviceStatus()) !== "downloadable") return;
+  downloading = true;
+  chip("chip-nano", "Nano: downloading 0%", "warn");
+  try {
+    await downloadOnDeviceModel((pct) => chip("chip-nano", `Nano: downloading ${pct}%`, "warn"));
+  } catch (e: any) {
+    console.warn(e);
+    alert("Nano download failed: " + (e?.message ?? e));
+  } finally {
+    downloading = false;
+    refreshStatus();
+  }
+};
 addEventListener("online", refreshStatus);
 addEventListener("offline", refreshStatus);
 

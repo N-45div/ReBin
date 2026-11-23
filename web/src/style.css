@@ -17,7 +17,7 @@ body { margin: 0; background: var(--bg); color: var(--ink); }
 .chips { display: flex; flex-wrap: wrap; gap: 6px; }
 .chip { font-size: 0.78rem; padding: 4px 10px; border-radius: 999px; border: 1px solid var(--line); color: var(--muted); }
 .chip[data-state="ok"] { border-color: var(--ondev); color: var(--ondev); }
-.chip[data-state="warn"] { border-color: #d97706; color: #d97706; }
+.chip[data-state="warn"] { border-color: #d97706; color: #d97706; cursor: pointer; }
 .chip[data-state="off"] { border-color: #dc2626; color: #dc2626; }
 
 .grid { display: grid; grid-template-columns: 1.1fr 1fr; gap: 16px; padding: 16px 20px; max-width: 1280px; margin: 0 auto; }

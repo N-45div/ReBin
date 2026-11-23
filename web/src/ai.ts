@@ -182,6 +182,20 @@ export async function onDeviceStatus(): Promise<string> {
   } catch { return "unavailable"; }
 }
 
+// Downloads Gemini Nano (first run only). Must be called from a user gesture.
+export async function downloadOnDeviceModel(onProgress: (pct: number) => void): Promise<void> {
+  const LM = (globalThis as any).LanguageModel;
+  if (!LM) throw new Error("Prompt API not available in this browser");
+  const session = await LM.create({
+    expectedInputs: ON_DEVICE_CREATE.expectedInputs,
+    expectedOutputs: ON_DEVICE_CREATE.expectedOutputs,
+    monitor(m: EventTarget) {
+      m.addEventListener("downloadprogress", (e: any) => onProgress(Math.round((e.loaded ?? 0) * 100)));
+    },
+  });
+  session.destroy?.();
+}
+
 // Weekly impact report — heavy reasoning over many events, so prefer the cloud
 // (falls back to Nano if offline).
 export async function impactReport(summaryJson: string): Promise<{ text: string; source: string }> {
