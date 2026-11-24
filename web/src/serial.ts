@@ -98,7 +98,9 @@ export class Station {
       }
       const line = new TextDecoder().decode(this.buf.slice(0, nl)).trim();
       this.buf = this.buf.slice(nl + 1);
-      const start = line.indexOf("{");
+      // After a frame cut short, a header can arrive glued to leftover image bytes: find the real one.
+      const evtAt = line.lastIndexOf('{"evt"');
+      const start = evtAt >= 0 ? evtAt : line.indexOf("{");
       if (start < 0) continue;
       let msg: any;
       try { msg = JSON.parse(line.slice(start)); } catch { continue; }
