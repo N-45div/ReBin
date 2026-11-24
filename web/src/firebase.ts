@@ -22,9 +22,10 @@ export const isConfigured = Boolean(firebaseConfig.apiKey && firebaseConfig.proj
 
 export const app = initializeApp(firebaseConfig);
 
-// App Check is enforced for Firebase AI Logic. In local dev we use a debug token
-// (the hackathon accepts these); in production a reCAPTCHA Enterprise key.
-if (env.VITE_APPCHECK_DEBUG_TOKEN || !env.VITE_RECAPTCHA_ENTERPRISE_KEY) {
+// App Check is enforced for Firebase AI Logic. In local dev we use a debug token; the hosted build uses
+// a reCAPTCHA Enterprise key. The debug token is dev-only: in a production build this block is dead
+// code and the token never reaches the bundle (anyone holding it could skip App Check).
+if (env.DEV && (env.VITE_APPCHECK_DEBUG_TOKEN || !env.VITE_RECAPTCHA_ENTERPRISE_KEY)) {
   (self as any).FIREBASE_APPCHECK_DEBUG_TOKEN = env.VITE_APPCHECK_DEBUG_TOKEN || true;
 }
 export const appCheck = initializeAppCheck(app, {
