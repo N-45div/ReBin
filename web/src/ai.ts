@@ -1,9 +1,10 @@
 // ReBin hybrid router — the heart of the app.
 //
 // Tier 1  On-device: Gemini Nano in Chrome via Firebase AI Logic (PREFER_ON_DEVICE).
-//         Every scan goes here first: free, private (bin cameras see faces), works offline.
+//         Every scan goes here first: free (a bin sees hundreds of items a day), private (photos of
+//         people's trash never leave the building), and it works in a basement with no network.
 // Tier 2  Cloud fallback: same call, Firebase falls back to a cloud Gemini model
-//         automatically on devices without Nano (e.g. the revived 2016 J7 Prime).
+//         automatically on devices without Nano (e.g. the manager's phone).
 // Tier 3  Cloud escalation: when the on-device answer is low-confidence or "unknown"
 //         and we're online, re-ask a stronger cloud model (ONLY_IN_CLOUD).
 //
@@ -11,15 +12,15 @@
 
 import { getGenerativeModel, InferenceMode, InferenceSource, Schema, type GenerativeModel } from "firebase/ai";
 import { ai, settings } from "./firebase";
-import { CATEGORIES, type Category } from "./rules";
+import { VERDICTS, type VerdictStream } from "./rules";
 
 export type Verdict = {
   item: string;
   material: string;
-  category: Category;
+  stream: VerdictStream;
+  recyclable: boolean;
   confidence: number;
-  prep: string;
-  spoken_tip: string;
+  tip: string;
   est_mass_g: number;
 };
 
@@ -35,27 +36,29 @@ export type ClassifyResult = { verdict: Verdict; trace: RouteStep[]; escalated: 
 
 const verdictSchema = Schema.object({
   properties: {
-    item: Schema.string({ description: "Short name of the object, e.g. 'PET water bottle'" }),
-    material: Schema.string({ description: "Main material, e.g. 'PET plastic', 'banana peel', 'copper + PVC'" }),
-    category: Schema.enumString({ enum: [...CATEGORIES] }),
-    confidence: Schema.number({ description: "0.0 to 1.0 — how sure you are about the category" }),
-    prep: Schema.string({ description: "What to do before disposal, e.g. 'rinse and flatten'. Empty if nothing." }),
-    spoken_tip: Schema.string({ description: "One friendly sentence (max 15 words) to say out loud to the person." }),
+    item: Schema.string({ description: "Short name of the newest item, e.g. 'banana peel', 'chips packet'" }),
+    material: Schema.string({ description: "Main material, e.g. 'food', 'multilayer plastic', 'PET', 'paper'" }),
+    stream: Schema.enumString({ enum: [...VERDICTS] }),
+    recyclable: Schema.boolean({ description: "true only for clean, dry paper, cardboard, rigid plastic, metal or glass" }),
+    confidence: Schema.number({ description: "0.0 to 1.0: how sure you are about the stream" }),
+    tip: Schema.string({ description: "One short sentence (max 12 words) to say aloud: where it goes, any prep" }),
     est_mass_g: Schema.integer({ description: "Rough mass estimate in grams" }),
   },
 });
 
-const SYSTEM = `You are ReBin, a waste-segregation assistant at a community bin station in India.
-Look at the single item being held up to the camera and classify it into exactly one category:
-- wet: food scraps, peels, tea leaves, flowers, garden waste
-- dry_recyclable: CLEAN paper, cardboard, PET/HDPE bottles, metal cans, glass bottles, milk pouches (rinsed)
-- dry_reject: multilayer chip/biscuit packets, soiled or mixed plastic, thermocol, ceramics, rubber
-- sanitary: diapers, sanitary pads, bandages, used tissues
-- hazardous: loose batteries, paint, chemicals, CFL/tube lights, expired medicines, sharps
-- e_waste: chargers, cables, phones, earphones, PCBs, remotes, small electronics
-- unknown: nothing clearly visible, or you genuinely cannot tell
-If food-soiled packaging is visible, it is dry_reject, not dry_recyclable.
-Be honest about confidence: below 0.6 if the item is blurry, partly hidden, or ambiguous.
+const SYSTEM = `You are ReBin, a camera above a dustbin in an Indian housing society, campus or office.
+The photo shows an item someone just dropped in or is holding up; it may be cropped around that item, and
+other waste may be visible around it. Classify the newest item into one of the four waste streams of
+India's Solid Waste Management Rules, 2026:
+- wet: food scraps, peels, cooked food, tea leaves, eggshells, flowers, garden waste, food-soiled tissue
+- dry: plastic (bottles, bags, wrappers, multilayer chip or biscuit packets), paper, cardboard, metal, glass,
+  cloth, rubber, wood, thermocol
+- sanitary: diapers, sanitary pads, tampons, condoms, bandages, cotton or tissue with blood or body fluids
+- special_care: batteries, e-waste (chargers, cables, phones, bulbs), expired medicines, syringes, paint,
+  chemicals, pesticides, CFL or tube lights, aerosol cans
+- unknown: nothing new is clearly visible, or you genuinely cannot tell
+recyclable is true only for clean, dry paper, cardboard, rigid plastic, metal or glass.
+Be honest about confidence: below 0.6 if the item is blurry, partly hidden or ambiguous.
 Respond only with JSON matching the schema.`;
 
 const ON_DEVICE_CREATE = {
@@ -111,19 +114,19 @@ function parseVerdict(text: string): Verdict {
     const m = text.match(/\{[\s\S]*\}/);
     raw = m ? JSON.parse(m[0]) : {};
   }
-  const category: Category = (CATEGORIES as readonly string[]).includes(raw.category) ? raw.category : "unknown";
+  const stream: VerdictStream = (VERDICTS as readonly string[]).includes(raw.stream) ? raw.stream : "unknown";
   return {
-    item: String(raw.item ?? "Unidentified item"),
-    material: String(raw.material ?? ""),
-    category,
+    item: String(raw.item ?? "Unidentified item").slice(0, 80),
+    material: String(raw.material ?? "").slice(0, 80),
+    stream,
+    recyclable: stream === "dry" && raw.recyclable === true,
     confidence: Math.max(0, Math.min(1, Number(raw.confidence ?? 0))),
-    prep: String(raw.prep ?? ""),
-    spoken_tip: String(raw.spoken_tip ?? ""),
-    est_mass_g: Math.max(0, Math.round(Number(raw.est_mass_g ?? 0))),
+    tip: String(raw.tip ?? "").slice(0, 160),
+    est_mass_g: Math.max(0, Math.min(20000, Math.round(Number(raw.est_mass_g ?? 0)))),
   };
 }
 
-const PROMPT = "Classify the item in this photo for waste segregation.";
+const PROMPT = "Which waste stream does the newest item in this photo belong to?";
 
 export async function classify(jpegBase64: string): Promise<ClassifyResult> {
   const { hybrid, escalation } = models();
@@ -146,7 +149,7 @@ export async function classify(jpegBase64: string): Promise<ClassifyResult> {
   });
 
   // Tier 3 — escalate uncertain on-device answers to a stronger cloud model.
-  const unsure = verdict.category === "unknown" || verdict.confidence < settings.escalateBelow;
+  const unsure = verdict.stream === "unknown" || verdict.confidence < settings.escalateBelow;
   let escalated = false;
   if (unsure && source === "ON_DEVICE") {
     if (!navigator.onLine) {
@@ -196,18 +199,21 @@ export async function downloadOnDeviceModel(onProgress: (pct: number) => void): 
   session.destroy?.();
 }
 
-// Weekly impact report — heavy reasoning over many events, so prefer the cloud
+// Waste report for the site manager: heavy reasoning over many events, so prefer the cloud
 // (falls back to Nano if offline).
-export async function impactReport(summaryJson: string): Promise<{ text: string; source: string }> {
+export async function wasteReport(summaryJson: string): Promise<{ text: string; source: string }> {
   const model = getGenerativeModel(ai, {
     mode: InferenceMode.PREFER_IN_CLOUD,
     inCloudParams: { model: settings.reportModel },
   });
   const res = await model.generateContent(
-    `You write a short weekly report for a housing society's waste committee in India.
-Using this JSON summary of bin-station scans, write 4-6 bullet points: what went well,
-the biggest segregation mistakes, and one concrete action for next week. Be specific, no fluff.
-Mass figures are rough AI estimates — say so once.\n\n${summaryJson}`,
+    `You write a short waste report for the manager of a housing society, campus or office in India, which
+must separate waste into the four streams of the Solid Waste Management Rules, 2026 (wet, dry, sanitary,
+special care). Using this JSON summary of what ReBin's bin cameras logged, write at most 6 short bullets:
+the quantity per stream and its share, contamination (which bins received the wrong waste, and the top
+mistakes), how many decisions ran on-device, and two concrete actions for next week. Be specific, no fluff.
+Masses are AI estimates from photos: say so once. This is an internal monitoring summary, not a legal
+filing.\n\n${summaryJson}`,
   );
   return {
     text: res.response.text(),

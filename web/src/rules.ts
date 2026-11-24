@@ -1,42 +1,46 @@
-// Waste categories the model classifies into, and how a city maps them to bins.
-// Cities in India use different bin systems, so the mapping lives in Remote Config
-// (`city_rules_json`) and can change per deployment without shipping a new app.
+// Waste streams and bins.
+// India's Solid Waste Management Rules, 2026 (in force since 1 April 2026) require every generator to
+// separate waste at source into four streams. A ReBin station is mounted on one bin, so it knows which
+// stream belongs there and can flag anything that doesn't (contamination).
+// Names, colours and notes live in Remote Config (`bin_rules_json`) so a site can change them without
+// shipping a new app.
 
-export const CATEGORIES = [
-  "wet",             // food scraps, peels, garden waste
-  "dry_recyclable",  // clean paper, cardboard, PET/HDPE plastic, metal cans, glass
-  "dry_reject",      // multilayer packets, soiled plastic, thermocol, ceramics
-  "sanitary",        // diapers, pads, bandages, tissues with body fluids
-  "hazardous",       // batteries (loose), paint, chemicals, CFL/tube lights, medicines
-  "e_waste",         // chargers, cables, phones, PCBs, earphones, small appliances
-  "unknown",
-] as const;
+export const STREAMS = ["wet", "dry", "sanitary", "special_care"] as const;
+export type Stream = (typeof STREAMS)[number];
 
-export type Category = (typeof CATEGORIES)[number];
+// What the model may answer: a stream, or "unknown" when it can't tell.
+export const VERDICTS = [...STREAMS, "unknown"] as const;
+export type VerdictStream = (typeof VERDICTS)[number];
 
-export type Bin = { name: string; color: string; note?: string };
-export type CityRules = { label: string; bins: Record<Category, Bin> };
+// The bin a station is mounted on; "none" for hand-held scans (phone, upload).
+export type Mount = Stream | "none";
 
-export const DEFAULT_RULES: CityRules = {
-  label: "India SWM Rules 2016 (Bengaluru-style colours)",
+export type Bin = { name: string; short: string; color: string; note: string };
+export type BinRules = { label: string; bins: Record<VerdictStream, Bin> };
+
+export const DEFAULT_RULES: BinRules = {
+  label: "Solid Waste Management Rules, 2026: four streams",
   bins: {
-    wet:            { name: "Green bin · Wet waste", color: "#2e9d4f", note: "Compostable" },
-    dry_recyclable: { name: "Blue bin · Dry recyclable", color: "#2563eb", note: "Rinse and dry first" },
-    dry_reject:     { name: "Black bin · Reject", color: "#3f3f46", note: "Goes to landfill — try to avoid buying" },
-    sanitary:       { name: "Red bin · Sanitary", color: "#dc2626", note: "Wrap in paper, mark with a red dot" },
-    hazardous:      { name: "Red bin · Domestic hazardous", color: "#b91c1c", note: "Keep separate, never in wet waste" },
-    e_waste:        { name: "Yellow box · E-waste", color: "#ca8a04", note: "Hand to an authorised e-waste collector" },
-    unknown:        { name: "Ask the station volunteer", color: "#71717a" },
+    wet: { name: "Wet waste", short: "WET", color: "#2e9d4f", note: "Food and garden waste, composted on site" },
+    dry: { name: "Dry waste", short: "DRY", color: "#2563eb", note: "Plastic, paper, metal, glass: keep it clean and dry" },
+    sanitary: { name: "Sanitary waste", short: "SANITARY", color: "#dc2626", note: "Wrap it in paper first" },
+    special_care: { name: "Special care waste", short: "SPECIAL", color: "#ca8a04",
+      note: "Batteries, medicines, e-waste, paint: hand over separately" },
+    unknown: { name: "Not sure", short: "?", color: "#71717a", note: "Ask the volunteer" },
   },
 };
 
-// Tone pattern the ESP32 speaker plays for each category (Hz, ms pairs).
-export const CHIMES: Record<Category, number[]> = {
-  wet: [523, 120, 659, 160],
-  dry_recyclable: [659, 120, 784, 160],
-  dry_reject: [392, 200],
-  sanitary: [440, 120, 440, 120],
-  hazardous: [880, 100, 440, 100, 880, 100],
-  e_waste: [784, 100, 988, 100, 1175, 160],
-  unknown: [330, 250],
+// Below this confidence a verdict never counts as contamination: we only accuse a bin when we're sure.
+export const CONTAMINATION_MIN_CONFIDENCE = 0.5;
+
+export function isContamination(v: { stream: VerdictStream; confidence: number }, mount: Mount): boolean {
+  return mount !== "none" && v.stream !== "unknown" && v.stream !== mount && v.confidence >= CONTAMINATION_MIN_CONFIDENCE;
+}
+
+// Tone patterns the station plays (Hz, ms pairs; 0 Hz is a pause).
+export const TONES = {
+  ok: [659, 90, 988, 140],
+  wrong: [330, 180, 0, 70, 330, 260],
+  special: [880, 90, 660, 90, 880, 140],
+  unsure: [523, 220],
 };

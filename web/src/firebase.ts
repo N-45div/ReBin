@@ -5,7 +5,7 @@ import { getAuth, signInAnonymously, onAuthStateChanged, type User } from "fireb
 import { initializeFirestore, persistentLocalCache, persistentMultipleTabManager } from "firebase/firestore";
 import { getRemoteConfig, fetchAndActivate, getValue } from "firebase/remote-config";
 import { getAI, GoogleAIBackend } from "firebase/ai";
-import { DEFAULT_RULES, type CityRules } from "./rules";
+import { DEFAULT_RULES, type BinRules } from "./rules";
 
 const env = import.meta.env;
 
@@ -50,15 +50,15 @@ export function ensureSignedIn(): Promise<User> {
   });
 }
 
-// ---------- Remote Config: routing knobs + city segregation rules ----------
+// ---------- Remote Config: routing knobs + bin rules ----------
 export type Settings = {
   city: string;
-  rules: CityRules;
+  rules: BinRules;
   classifyMode: "PREFER_ON_DEVICE" | "ONLY_ON_DEVICE" | "PREFER_IN_CLOUD" | "ONLY_IN_CLOUD";
   escalateBelow: number;          // confidence threshold for cloud escalation
   cloudFallbackModel: string;     // used when on-device is unavailable
   escalationModel: string;        // stronger model for hard items
-  reportModel: string;            // weekly impact report
+  reportModel: string;            // compliance report
 };
 
 const defaults: Settings = {
@@ -78,7 +78,7 @@ export async function loadSettings(): Promise<Settings> {
   rc.settings.minimumFetchIntervalMillis = env.DEV ? 10_000 : 600_000;
   rc.defaultConfig = {
     city: defaults.city,
-    city_rules_json: JSON.stringify(defaults.rules),
+    bin_rules_json: JSON.stringify(defaults.rules),
     classify_mode: defaults.classifyMode,
     escalate_below: defaults.escalateBelow,
     cloud_fallback_model: defaults.cloudFallbackModel,
@@ -87,7 +87,10 @@ export async function loadSettings(): Promise<Settings> {
   };
   try { await fetchAndActivate(rc); } catch (e) { console.warn("Remote Config fetch failed; using cached/defaults", e); }
   let rules = defaults.rules;
-  try { rules = JSON.parse(getValue(rc, "city_rules_json").asString()); } catch { /* keep defaults */ }
+  try {
+    const parsed = JSON.parse(getValue(rc, "bin_rules_json").asString()) as BinRules;
+    rules = { ...defaults.rules, ...parsed, bins: { ...defaults.rules.bins, ...parsed.bins } };
+  } catch { /* keep defaults */ }
   settings = {
     city: getValue(rc, "city").asString(),
     rules,
