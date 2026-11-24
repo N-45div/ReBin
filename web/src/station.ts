@@ -107,7 +107,7 @@ async function runScan(b64: string, device: string) {
 // ---------- ESP32 station ----------
 station.on((e) => {
   if (e.evt === "hello") chip("chip-esp", `ESP32: ${e.board ?? "connected"}`, "ok");
-  else if (e.evt === "button") station.send({ cmd: "snap" });
+  else if (e.evt === "button") $("r-bin").textContent = "Capturing…"; // firmware sends the JPEG itself
   else if (e.evt === "jpeg") runScan(bytesToBase64(e.jpeg), "esp32-station");
   else if (e.evt === "log") console.debug("[esp32]", e.msg);
 });
