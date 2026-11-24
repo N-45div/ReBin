@@ -90,7 +90,18 @@ async function runScan(b64: string, device: string) {
     showResult(r);
     speak(r.verdict.spoken_tip || settings.rules.bins[r.verdict.category]?.name);
     if (station.connected) {
-      station.send({ cmd: "result", cat: r.verdict.category, tones: CHIMES[r.verdict.category] });
+      const bin = settings.rules.bins[r.verdict.category] ?? settings.rules.bins.unknown;
+      const [title, sub = ""] = bin.name.split(" · ");
+      station.send({
+        cmd: "result",
+        cat: r.verdict.category,
+        tones: CHIMES[r.verdict.category],
+        title,
+        sub,
+        item: r.verdict.item.slice(0, 60),
+        color: bin.color,
+        src: r.escalated ? "escalated to cloud" : r.trace[0].source === "ON_DEVICE" ? "on-device" : "cloud",
+      });
     }
     if (isConfigured) saveScan(r, device);
   } catch (e: any) {
@@ -106,7 +117,10 @@ async function runScan(b64: string, device: string) {
 
 // ---------- ESP32 station ----------
 station.on((e) => {
-  if (e.evt === "hello") chip("chip-esp", `ESP32: ${e.board ?? "connected"}`, "ok");
+  if (e.evt === "hello") {
+    const cam = e.cam ? `camera ${e.sensor ?? "ok"}` : "no camera";
+    chip("chip-esp", `ESP32: ${e.board ?? "connected"} · ${cam}`, e.cam ? "ok" : "warn");
+  }
   else if (e.evt === "button") $("r-bin").textContent = "Capturing…"; // firmware sends the JPEG itself
   else if (e.evt === "jpeg") runScan(bytesToBase64(e.jpeg), "esp32-station");
   else if (e.evt === "log") console.debug("[esp32]", e.msg);

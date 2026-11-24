@@ -1,7 +1,7 @@
 // ESP32 ↔ Chrome over USB using the Web Serial API (no WiFi, no server, works offline).
 //
 // Protocol (newline-delimited JSON, plus raw JPEG payloads):
-//   ESP32 → browser:  {"evt":"hello","board":"...","cam":true,"mic":true,"spk":true}
+//   ESP32 → browser:  {"evt":"hello","board":"...","cam":true,"sensor":"OV2640","spk":true,"screen":true}
 //                     {"evt":"button"}                 user pressed the station button
 //                     {"evt":"jpeg","len":12345}\n<12345 raw bytes>
 //                     {"evt":"log","msg":"..."}
@@ -11,7 +11,7 @@
 // Non-JSON lines (boot logs etc.) are ignored.
 
 export type StationEvent =
-  | { evt: "hello"; board?: string; cam?: boolean; mic?: boolean; spk?: boolean }
+  | { evt: "hello"; board?: string; cam?: boolean; sensor?: string; spk?: boolean; screen?: boolean; psram?: boolean }
   | { evt: "button" }
   | { evt: "log"; msg: string }
   | { evt: "jpeg"; jpeg: Uint8Array };
