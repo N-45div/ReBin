@@ -25,8 +25,13 @@ body { margin: 0; background: var(--bg); color: var(--ink); }
 .panel.wide { grid-column: 1 / -1; }
 @media (max-width: 860px) { .grid { grid-template-columns: 1fr; padding: 12px 16px; } }
 
-.viewport { aspect-ratio: 4 / 3; background: #0b0f0d; border-radius: 10px; overflow: hidden; display: grid; place-items: center; }
-.viewport img, .viewport video, .display video { width: 100%; height: 100%; object-fit: cover; }
+.viewport { position: relative; aspect-ratio: 4 / 3; background: #0b0f0d; border-radius: 10px; overflow: hidden; display: grid; place-items: center; }
+.viewport img, .viewport video { width: 100%; height: 100%; object-fit: contain; }
+.display video { width: 100%; object-fit: cover; }
+.boxmark { position: absolute; border: 3px solid #facc15; border-radius: 8px; box-shadow: 0 0 0 9999px rgba(0,0,0,0.25);
+  pointer-events: none; transition: all 0.2s; }
+.options { display: flex; flex-wrap: wrap; gap: 8px 18px; align-items: center; margin-top: 12px; font-size: 0.9rem; }
+.options select { font: inherit; padding: 6px 8px; border-radius: 8px; border: 1px solid var(--line); background: var(--panel); color: var(--ink); margin-left: 6px; }
 .placeholder { color: #9fb0a6; text-align: center; padding: 24px; max-width: 320px; }
 .actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
 button, .button { font: inherit; font-weight: 600; padding: 10px 14px; border-radius: 10px; border: 1px solid var(--line);
@@ -40,6 +45,8 @@ button.accent { background: var(--accent); color: #fff; border-color: var(--acce
 .result.idle { background: var(--line); color: var(--muted); }
 .result.thinking { animation: pulse 1s ease-in-out infinite; }
 @keyframes pulse { 50% { opacity: 0.6; } }
+.result .verdict { font-size: 0.95rem; font-weight: 800; letter-spacing: 0.04em; text-transform: uppercase; opacity: 0.95; }
+.result .verdict:empty { display: none; }
 .result .bin { font-size: 1.6rem; font-weight: 800; letter-spacing: -0.02em; }
 .result .item { font-size: 1.05rem; margin-top: 6px; opacity: 0.95; }
 .result .tip { font-size: 1.1rem; margin-top: 12px; font-weight: 600; }
@@ -62,8 +69,11 @@ h3 { margin: 18px 0 8px; font-size: 0.95rem; color: var(--muted); }
 .tile { background: var(--bg); border-radius: 10px; padding: 12px; }
 .tile b { display: block; font-size: 1.5rem; }
 .tile span { color: var(--muted); font-size: 0.8rem; }
+.tile.bad b { color: #dc2626; }
+.mistakes { margin: 0; padding-left: 20px; font-size: 0.9rem; }
+.mistakes li { margin-bottom: 4px; }
 .cats { margin-top: 12px; display: grid; gap: 6px; }
-.cat { display: grid; grid-template-columns: 12px 130px 1fr 36px; gap: 8px; align-items: center; font-size: 0.85rem; }
+.cat { display: grid; grid-template-columns: 12px 130px 1fr 92px; gap: 8px; align-items: center; font-size: 0.85rem; }
 .dot { width: 10px; height: 10px; border-radius: 50%; }
 .cat-name { text-transform: capitalize; }
 .cat-bar { background: var(--bg); border-radius: 6px; height: 10px; overflow: hidden; }
@@ -74,8 +84,14 @@ h3 { margin: 18px 0 8px; font-size: 0.95rem; color: var(--muted); }
 .foot { text-align: center; color: var(--muted); font-size: 0.8rem; padding: 20px; }
 .foot a { color: inherit; }
 
-/* Display (J7 Prime, 5.5" 1080p) */
-.display main { padding: 12px 16px; display: grid; gap: 12px; }
-.display .result.big { min-height: 42vh; display: flex; flex-direction: column; justify-content: center; }
-.display .result.big .bin { font-size: 2.2rem; }
-.display video { border-radius: 10px; max-height: 40vh; }
+/* Manager dashboard (phone first) */
+.display main { padding: 12px 16px; display: grid; gap: 12px; max-width: 760px; margin: 0 auto; }
+.display video { border-radius: 10px; max-height: 40vh; margin-top: 10px; }
+h3.first { margin-top: 0; }
+.recent { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.recent li { display: grid; grid-template-columns: 12px 1fr; gap: 2px 8px; align-items: center; padding: 8px 10px;
+  border-radius: 10px; background: var(--bg); }
+.recent li.bad { outline: 2px solid #dc2626; }
+.recent .r-item { font-weight: 600; }
+.recent .r-meta { grid-column: 2; color: var(--muted); font-size: 0.8rem; }
+@media (max-width: 480px) { .cat { grid-template-columns: 12px 96px 1fr 80px; } }

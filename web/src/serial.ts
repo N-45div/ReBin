@@ -3,18 +3,21 @@
 // Protocol (newline-delimited JSON, plus raw JPEG payloads):
 //   ESP32 → browser:  {"evt":"hello","board":"...","cam":true,"sensor":"OV2640","spk":true,"screen":true}
 //                     {"evt":"button"}                 user pressed the station button
-//                     {"evt":"jpeg","len":12345}\n<12345 raw bytes>
+//                     {"evt":"jpeg","len":12345,"why":"stream|snap|button"}\n<12345 raw bytes>
 //                     {"evt":"log","msg":"..."}
-//   browser → ESP32:  {"cmd":"snap"}                   take a photo now
-//                     {"cmd":"result","cat":"e_waste","tones":[784,100,...]}
-//                     {"cmd":"ping"}
+//   browser → ESP32:  {"cmd":"ping"}
+//                     {"cmd":"stream","fps":3}         live frames for drop detection (0 stops)
+//                     {"cmd":"snap"}                   take a photo now
+//                     {"cmd":"show","bg":"#2563eb","title":"...","big":"...","sub":"...","foot":"...","tones":[...]}
 // Non-JSON lines (boot logs etc.) are ignored.
+
+export type FrameReason = "stream" | "snap" | "button";
 
 export type StationEvent =
   | { evt: "hello"; board?: string; cam?: boolean; sensor?: string; spk?: boolean; screen?: boolean; psram?: boolean }
   | { evt: "button" }
   | { evt: "log"; msg: string }
-  | { evt: "jpeg"; jpeg: Uint8Array };
+  | { evt: "jpeg"; jpeg: Uint8Array; why: FrameReason };
 
 type Listener = (e: StationEvent) => void;
 
@@ -24,6 +27,7 @@ export class Station {
   private listeners: Listener[] = [];
   private buf = new Uint8Array(0);
   private pendingJpeg = 0;
+  private pendingWhy: FrameReason = "snap";
   connected = false;
 
   static supported() { return "serial" in navigator; }
@@ -84,7 +88,7 @@ export class Station {
         const jpeg = this.buf.slice(0, this.pendingJpeg);
         this.buf = this.buf.slice(this.pendingJpeg);
         this.pendingJpeg = 0;
-        this.emit({ evt: "jpeg", jpeg });
+        this.emit({ evt: "jpeg", jpeg, why: this.pendingWhy });
         continue;
       }
       const nl = this.buf.indexOf(10);
@@ -98,8 +102,10 @@ export class Station {
       if (start < 0) continue;
       let msg: any;
       try { msg = JSON.parse(line.slice(start)); } catch { continue; }
-      if (msg.evt === "jpeg" && Number(msg.len) > 0) this.pendingJpeg = Number(msg.len);
-      else if (msg.evt) this.emit(msg);
+      if (msg.evt === "jpeg" && Number(msg.len) > 0) {
+        this.pendingJpeg = Number(msg.len);
+        this.pendingWhy = msg.why === "stream" || msg.why === "button" ? msg.why : "snap";
+      } else if (msg.evt) this.emit(msg);
     }
   }
 }

@@ -1,22 +1,45 @@
+// Bin station: watches one bin through the ReBin camera (or a webcam), notices each item that lands in
+// it, asks Gemini which stream it belongs to (on-device first), and warns when it's the wrong bin.
 import "./style.css";
 import { ensureSignedIn, isConfigured, loadSettings, settings } from "./firebase";
-import { classify, downloadOnDeviceModel, impactReport, onDeviceStatus, type ClassifyResult } from "./ai";
-import { Station, bytesToBase64 } from "./serial";
+import { classify, downloadOnDeviceModel, onDeviceStatus, type ClassifyResult } from "./ai";
+import { Station, bytesToBase64, type FrameReason } from "./serial";
 import { captureJpeg, fileToJpeg, speak, startCamera } from "./camera";
-import { computeStats, saveScan, watchScans } from "./store";
-import { CHIMES } from "./rules";
-import { renderStats } from "./ui";
+import { computeStats, saveScan, watchScans, type Stats } from "./store";
+import { TONES, isContamination, type Mount } from "./rules";
+import { DropDetector, cropJpeg, grayFrom, padBox, type Box } from "./motion";
+import { renderStats, sourceLabel } from "./ui";
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const frame = $<HTMLImageElement>("frame");
 const video = $<HTMLVideoElement>("video");
 const scanBtn = $<HTMLButtonElement>("btn-scan");
+const autoBox = $<HTMLInputElement>("auto");
+const speakAll = $<HTMLInputElement>("speak-all");
 const station = new Station();
+const detector = new DropDetector();
 let mode: "none" | "esp" | "cam" = "none";
 let busy = false;
-let lastScans: ReturnType<typeof computeStats> | null = null;
-let scansForReport: unknown[] = [];
+let today: Stats | null = null;
+let idleTimer = 0;
+let showingResult = false;
 
+// ---------- Which bin this station watches ----------
+const MOUNTS: Mount[] = ["wet", "dry", "sanitary", "special_care", "none"];
+const asMount = (v: string | null): Mount | null => (MOUNTS.includes(v as Mount) ? (v as Mount) : null);
+function stored(key: string): string | null {
+  try { return localStorage.getItem(key); } catch { return null; }
+}
+let mount: Mount = asMount(new URLSearchParams(location.search).get("bin")) ?? asMount(stored("rebin.mount")) ?? "wet";
+const mountSel = $<HTMLSelectElement>("mount");
+mountSel.value = mount;
+mountSel.onchange = () => {
+  mount = mountSel.value as Mount;
+  try { localStorage.setItem("rebin.mount", mount); } catch { /* private window */ }
+  showIdle();
+};
+
+// ---------- Status chips ----------
 function chip(id: string, text: string, state: "ok" | "warn" | "off") {
   const el = $(id);
   el.textContent = text;
@@ -27,7 +50,7 @@ let downloading = false;
 async function refreshStatus() {
   const nano = await onDeviceStatus();
   if (!downloading) {
-    const label = nano === "downloadable" ? "Nano: downloadable — click to download" : `Nano: ${nano}`;
+    const label = nano === "downloadable" ? "Nano: downloadable, click to download" : `Nano: ${nano}`;
     chip("chip-nano", label, nano === "available" ? "ok" : nano === "unavailable" ? "off" : "warn");
   }
   chip("chip-net", navigator.onLine ? "Cloud: online" : "Cloud: offline", navigator.onLine ? "ok" : "off");
@@ -49,124 +72,222 @@ $("chip-nano").onclick = async () => {
 addEventListener("online", refreshStatus);
 addEventListener("offline", refreshStatus);
 
-function showImage(b64: string) {
+// ---------- The station's own screen and speaker ----------
+type Show = { bg: string; title: string; big: string; sub: string; foot: string; tones?: number[] };
+function sendShow(s: Show) {
+  if (station.connected) station.send({ cmd: "show", ...s });
+}
+
+function showIdle() {
+  showingResult = false;
+  const bins = settings.rules.bins;
+  sendShow({
+    bg: "#10151a",
+    title: mount === "none" ? "REBIN" : `${bins[mount].short} BIN`,
+    big: `${today?.totalKg ?? 0} kg`,
+    sub: `today, ${today?.contaminationPct ?? 0}% wrong bin`,
+    foot: "drop it in",
+  });
+}
+
+// ---------- What the camera sees ----------
+function showStill(b64: string) {
   frame.src = "data:image/jpeg;base64," + b64;
   frame.hidden = false;
-  video.hidden = mode !== "cam";
-  if (mode === "cam") frame.hidden = true;
+  video.hidden = true;
   $("placeholder").hidden = true;
 }
 
+let boxTimer = 0;
+function showBox(b: Box) {
+  const el = $("boxmark");
+  Object.assign(el.style, { left: `${b.x * 100}%`, top: `${b.y * 100}%`, width: `${b.w * 100}%`, height: `${b.h * 100}%` });
+  el.hidden = false;
+  clearTimeout(boxTimer);
+  boxTimer = setTimeout(() => (el.hidden = true), 4000);
+}
+
+// ---------- Classify and react ----------
 function showResult(r: ClassifyResult) {
-  const bin = settings.rules.bins[r.verdict.category] ?? settings.rules.bins.unknown;
+  const v = r.verdict;
+  const bin = settings.rules.bins[v.stream] ?? settings.rules.bins.unknown;
+  const wrong = isContamination(v, mount);
+  const right = mount !== "none" && v.stream === mount;
   const card = $("result");
   card.classList.remove("idle");
-  card.style.setProperty("--bin", bin.color);
+  card.style.setProperty("--bin", wrong ? "#b91c1c" : bin.color);
+  $("r-verdict").textContent =
+    mount === "none" ? "" : wrong ? "✗ Wrong bin" : right ? "✓ Right bin" : "? Not sure";
   $("r-bin").textContent = bin.name;
-  $("r-item").textContent = `${r.verdict.item}${r.verdict.material ? " · " + r.verdict.material : ""}`;
-  $("r-tip").textContent = r.verdict.spoken_tip;
-  $("r-prep").textContent = [r.verdict.prep, bin.note].filter(Boolean).join(" · ");
-  const first = r.trace[0];
+  $("r-item").textContent = [v.item, v.material, v.est_mass_g ? `~${v.est_mass_g} g` : ""].filter(Boolean).join(" · ");
+  $("r-tip").textContent = v.tip || bin.note;
   const total = r.trace.reduce((s, t) => s + t.ms, 0);
-  $("r-source").textContent = r.escalated
-    ? `☁ Escalated to cloud · ${total} ms`
-    : first.source === "ON_DEVICE" ? `⚡ On-device · ${total} ms` : `☁ Cloud fallback · ${total} ms`;
-  $("r-source").dataset.src = r.escalated ? "esc" : first.source;
-  $("r-conf").textContent = `confidence ${(r.verdict.confidence * 100).toFixed(0)}%`;
-  $("trace").innerHTML = r.trace
-    .map((t) => `<li data-src="${t.source}"><b>${t.tier}</b> · ${t.model} · ${t.ms} ms<br><span>${t.reason}</span></li>`)
-    .join("");
+  const src = { source: r.trace[0].source === "ON_DEVICE" ? "ON_DEVICE" : "IN_CLOUD", escalated: r.escalated } as const;
+  $("r-source").textContent = `${sourceLabel(src)} · ${total} ms`;
+  $("r-source").dataset.src = r.escalated ? "esc" : src.source;
+  $("r-conf").textContent = `confidence ${(v.confidence * 100).toFixed(0)}%`;
+  $("trace").innerHTML = "";
+  for (const t of r.trace) {
+    const li = document.createElement("li");
+    li.dataset.src = t.source;
+    li.innerHTML = `<b></b> · <span class="m"></span> · ${t.ms} ms<br><span></span>`;
+    li.querySelector("b")!.textContent = t.tier;
+    li.querySelector(".m")!.textContent = t.model;
+    li.querySelector("span:last-child")!.textContent = t.reason;
+    $("trace").append(li);
+  }
+
+  // Out loud: always for mistakes and special care, otherwise only if asked to.
+  const say = wrong
+    ? `Wrong bin. ${v.tip || `That's ${bin.name.toLowerCase()}.`}`
+    : v.stream === "special_care" || v.stream === "unknown" || speakAll.checked ? v.tip || bin.name : "";
+  if (say) speak(say);
+
+  const tones = wrong ? TONES.wrong : v.stream === "special_care" ? TONES.special : v.stream === "unknown" ? TONES.unsure : TONES.ok;
+  showingResult = true;
+  sendShow({
+    bg: wrong ? "#b91c1c" : bin.color,
+    title: wrong ? "WRONG BIN" : right ? "RIGHT BIN" : bin.short,
+    big: v.item,
+    sub: wrong ? `goes in ${bin.short}` : `${bin.name.toLowerCase()}${v.est_mass_g ? ` ~${v.est_mass_g} g` : ""}`,
+    foot: r.escalated ? "cloud (escalated)" : src.source === "ON_DEVICE" ? "on-device" : "cloud",
+    tones,
+  });
+  clearTimeout(idleTimer);
+  idleTimer = setTimeout(showIdle, 7000);
 }
 
 async function runScan(b64: string, device: string) {
   if (busy) return;
   busy = true;
+  detector.paused = true;
   scanBtn.disabled = true;
   $("result").classList.add("thinking");
+  $("r-verdict").textContent = "";
   $("r-bin").textContent = "Looking…";
+  sendShow({ bg: "#10151a", title: "REBIN", big: "Looking...", sub: "", foot: "" });
   try {
-    showImage(b64);
     const r = await classify(b64);
     showResult(r);
-    speak(r.verdict.spoken_tip || settings.rules.bins[r.verdict.category]?.name);
-    if (station.connected) {
-      const bin = settings.rules.bins[r.verdict.category] ?? settings.rules.bins.unknown;
-      const [title, sub = ""] = bin.name.split(" · ");
-      station.send({
-        cmd: "result",
-        cat: r.verdict.category,
-        tones: CHIMES[r.verdict.category],
-        title,
-        sub,
-        item: r.verdict.item.slice(0, 60),
-        color: bin.color,
-        src: r.escalated ? "escalated to cloud" : r.trace[0].source === "ON_DEVICE" ? "on-device" : "cloud",
-      });
-    }
-    if (isConfigured) saveScan(r, device);
+    // An "unknown" is usually a false trigger (a shadow, a hand): show it, but don't log it.
+    if (isConfigured && r.verdict.stream !== "unknown") saveScan(r, device, mount);
   } catch (e: any) {
     console.error(e);
     $("r-bin").textContent = "Scan failed";
     $("r-tip").textContent = e?.message ?? String(e);
+    showIdle();
   } finally {
     busy = false;
+    detector.paused = false;
     scanBtn.disabled = mode === "none";
     $("result").classList.remove("thinking");
   }
 }
 
-// ---------- ESP32 station ----------
+// ---------- ReBin camera (ESP32-S3 over USB) ----------
+let decoding = false;
+async function onCameraFrame(jpeg: Uint8Array, why: FrameReason) {
+  if (why === "stream" && decoding) return; // behind: skip this frame
+  decoding = true;
+  try {
+    const blob = new Blob([jpeg as BlobPart], { type: "image/jpeg" });
+    const old = frame.src;
+    frame.src = URL.createObjectURL(blob);
+    if (old.startsWith("blob:")) URL.revokeObjectURL(old);
+    frame.hidden = false;
+    $("placeholder").hidden = true;
+    if (why !== "stream") {
+      runScan(bytesToBase64(jpeg), "rebin-camera"); // button or "Scan now": the whole frame
+      return;
+    }
+    const bmp = await createImageBitmap(blob);
+    try {
+      const drop = detector.feed(grayFrom(bmp), performance.now());
+      if (drop && autoBox.checked && !busy) {
+        const box = padBox(drop.box);
+        showBox(box);
+        runScan(cropJpeg(bmp, bmp.width, bmp.height, box), "rebin-camera");
+      }
+    } finally {
+      bmp.close();
+    }
+  } finally {
+    decoding = false;
+  }
+}
+
 station.on((e) => {
   if (e.evt === "hello") {
     const cam = e.cam ? `camera ${e.sensor ?? "ok"}` : "no camera";
-    chip("chip-esp", `ESP32: ${e.board ?? "connected"} · ${cam}`, e.cam ? "ok" : "warn");
+    chip("chip-esp", `Camera: ${e.board ?? "connected"} · ${cam}`, e.cam ? "ok" : "warn");
+    showIdle();
+  } else if (e.evt === "button") {
+    $("r-bin").textContent = "Capturing…";
+  } else if (e.evt === "jpeg") {
+    onCameraFrame(e.jpeg, e.why);
+  } else if (e.evt === "log") {
+    console.debug("[rebin-camera]", e.msg);
   }
-  else if (e.evt === "button") $("r-bin").textContent = "Capturing…"; // firmware sends the JPEG itself
-  else if (e.evt === "jpeg") runScan(bytesToBase64(e.jpeg), "esp32-station");
-  else if (e.evt === "log") console.debug("[esp32]", e.msg);
 });
 
 $("btn-esp").onclick = async () => {
   if (!Station.supported()) { alert("Web Serial needs desktop Chrome."); return; }
   try {
     await station.connect();
+    stopWebcam();
     mode = "esp";
+    autoBox.checked = true;
+    detector.reset();
     scanBtn.disabled = false;
-    chip("chip-esp", "ESP32: connected", "ok");
+    chip("chip-esp", "Camera: connected", "ok");
+    await station.send({ cmd: "stream", fps: 3 });
   } catch (e) { console.warn(e); }
 };
 
+// ---------- Webcam (no ReBin camera at hand) ----------
+let stopCam: (() => void) | null = null;
+let camTimer = 0;
+function stopWebcam() {
+  clearInterval(camTimer);
+  stopCam?.();
+  stopCam = null;
+}
+
 $("btn-cam").onclick = async () => {
   try {
-    await startCamera(video, "user");
+    stopWebcam();
+    if (station.connected) await station.send({ cmd: "stream", fps: 0 });
+    stopCam = await startCamera(video, "user");
     mode = "cam";
+    // A laptop camera usually faces a person, who moves all the time: start with manual scans.
+    autoBox.checked = false;
     video.hidden = false; frame.hidden = true; $("placeholder").hidden = true;
     scanBtn.disabled = false;
+    detector.reset();
+    camTimer = setInterval(() => {
+      if (mode !== "cam" || video.readyState < 2) return;
+      const drop = detector.feed(grayFrom(video), performance.now());
+      if (drop && autoBox.checked && !busy) {
+        const box = padBox(drop.box);
+        showBox(box);
+        runScan(cropJpeg(video, video.videoWidth, video.videoHeight, box), "webcam");
+      }
+    }, 150);
   } catch (e: any) { alert("Camera error: " + e.message); }
 };
 
 $<HTMLInputElement>("file").onchange = async (ev) => {
   const f = (ev.target as HTMLInputElement).files?.[0];
-  if (f) runScan(await fileToJpeg(f), "upload");
+  if (!f) return;
+  const b64 = await fileToJpeg(f);
+  if (mode === "cam") { stopWebcam(); mode = "none"; }
+  showStill(b64);
+  runScan(b64, "upload");
 };
 
 scanBtn.onclick = () => {
   if (mode === "esp") station.send({ cmd: "snap" });
   else if (mode === "cam") runScan(captureJpeg(video), "webcam");
-};
-
-// ---------- Impact report (cloud-preferred) ----------
-$("btn-report").onclick = async () => {
-  const btn = $<HTMLButtonElement>("btn-report");
-  btn.disabled = true;
-  $("report").textContent = "Writing report…";
-  try {
-    const r = await impactReport(JSON.stringify({ stats: lastScans, recent: scansForReport.slice(0, 60) }));
-    $("report").textContent = r.text;
-    $("report-src").textContent = r.source === "ON_DEVICE" ? "⚡ written on-device (offline)" : "☁ written in cloud";
-  } catch (e: any) {
-    $("report").textContent = "Report failed: " + (e?.message ?? e);
-  } finally { btn.disabled = false; }
 };
 
 // ---------- boot ----------
@@ -180,13 +301,13 @@ $("btn-report").onclick = async () => {
     await ensureSignedIn();
     await loadSettings();
     chip("chip-fb", `Firebase: ${settings.city}`, "ok");
-    watchScans(200, (scans) => {
-      lastScans = computeStats(scans);
-      scansForReport = scans.map((s) => ({ item: s.item, category: s.category, src: s.source, esc: s.escalated }));
-      renderStats($("stats"), lastScans);
+    watchScans(500, (scans) => {
+      today = computeStats(scans);
+      renderStats($("stats"), today);
+      if (!showingResult) showIdle();
     });
   } catch (e: any) {
     console.error(e);
-    chip("chip-fb", "Firebase: error — see console", "off");
+    chip("chip-fb", "Firebase: error, see console", "off");
   }
 })();
