@@ -5,27 +5,45 @@
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="theme-color" content="#0f1512" />
-    <title>ReBin Display</title>
+    <title>ReBin Dashboard</title>
   </head>
   <body class="display">
     <header class="bar">
-      <div class="brand"><span class="logo">♻</span> ReBin</div>
+      <div class="brand"><span class="logo">♻</span> ReBin <small>dashboard</small></div>
       <div class="chips"><span class="chip" id="chip-mode">…</span></div>
     </header>
     <main>
-      <div id="latest" class="result big idle">
-        <div class="bin" id="d-bin">Hold an item up to the station</div>
-        <div class="item" id="d-item"></div>
-        <div class="tip" id="d-tip"></div>
-        <div class="meta"><span id="d-source" class="badge"></span></div>
-      </div>
-      <div class="stats" id="stats"></div>
-      <div class="actions">
-        <button id="btn-scan" class="accent">Scan with this phone</button>
-      </div>
-      <video id="video" playsinline muted hidden></video>
-      <p class="hint" id="lore">This screen is a 2016 Galaxy J7 Prime, rescued from a drawer. It has no on-device AI,
-        so its own scans fall back to the cloud through the same Firebase SDK.</p>
+      <section class="panel">
+        <h3 class="first">Today</h3>
+        <div class="stats" id="stats"></div>
+      </section>
+
+      <section class="panel">
+        <h3 class="first">Live from the bins</h3>
+        <ul id="recent" class="recent"></ul>
+      </section>
+
+      <section class="panel">
+        <div class="report-row">
+          <button id="btn-report" class="primary">Write this week's report</button>
+          <span id="report-src" class="badge"></span>
+        </div>
+        <div id="report" class="report"></div>
+      </section>
+
+      <section class="panel">
+        <div id="latest" class="result idle">
+          <div class="bin" id="d-bin">Check an item with this phone</div>
+          <div class="item" id="d-item"></div>
+          <div class="tip" id="d-tip"></div>
+          <div class="meta"><span id="d-source" class="badge"></span></div>
+        </div>
+        <video id="video" playsinline muted hidden></video>
+        <div class="actions">
+          <button id="btn-scan" class="accent">Scan with this phone</button>
+        </div>
+        <p class="hint" id="mode-note"></p>
+      </section>
     </main>
     <script type="module" src="/src/display.ts"></script>
   </body>
