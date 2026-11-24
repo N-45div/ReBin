@@ -1,13 +1,14 @@
-// Board profiles for the ReBin station. Pick ONE with -DBOARD_xxx (flash.ps1 -Board does this).
+// Board profiles for the ReBin camera. Pick ONE with -DBOARD_xxx (flash.ps1 -Board does this).
 #pragma once
 
-#if !defined(BOARD_OCEANLABZ_AI_EXPLORER) && !defined(BOARD_S3_EYE_PINOUT) && !defined(BOARD_XIAO_S3_SENSE)
-#define BOARD_OCEANLABZ_AI_EXPLORER
+#if !defined(BOARD_S3_CAM_KIT) && !defined(BOARD_OCEANLABZ_AI_EXPLORER) && !defined(BOARD_S3_EYE_PINOUT) && \
+    !defined(BOARD_XIAO_S3_SENSE)
+#define BOARD_S3_CAM_KIT
 #endif
 
-// Camera parallel bus shared by the ESP32-S3-EYE, the OceanLabz AI Explorer S3, Freenove's
+// Camera parallel bus shared by the ESP32-S3-EYE, OceanLabz's S3 CAM and AI Explorer boards, Freenove's
 // ESP32-S3 WROOM CAM and most "N16R8 CAM" boards.
-#if defined(BOARD_OCEANLABZ_AI_EXPLORER) || defined(BOARD_S3_EYE_PINOUT)
+#if defined(BOARD_S3_CAM_KIT) || defined(BOARD_OCEANLABZ_AI_EXPLORER) || defined(BOARD_S3_EYE_PINOUT)
   #define PWDN_GPIO_NUM  -1
   #define RESET_GPIO_NUM -1
   #define XCLK_GPIO_NUM  15
@@ -26,7 +27,23 @@
   #define PCLK_GPIO_NUM  13
 #endif
 
-#if defined(BOARD_OCEANLABZ_AI_EXPLORER)
+#if defined(BOARD_S3_CAM_KIT)
+  // OceanLabz ESP32-S3 WROOM N16R8 CAM (dual USB-C) + 1.8" ST7735 + MAX98357A, wired with jumpers.
+  // Left alone: 0/45/46 (boot straps), 19/20 (USB), 35-37 (octal PSRAM), 43/44 (USB-serial port), 48 (RGB LED).
+  // 38-40 are the SD slot's: free while no card is in it.
+  #define BOARD_NAME "ReBin camera (ESP32-S3 CAM)"
+  #define SPK_I2S_BCLK   39   // MAX98357A BCLK
+  #define SPK_I2S_LRCK   38   // MAX98357A LRC
+  #define SPK_I2S_DOUT   40   // MAX98357A DIN
+  #define MIC_I2S_SCK    42   // INMP441 (not used yet)
+  #define MIC_I2S_WS     41
+  #define MIC_I2S_SD      3
+  #define RGB_LED_PIN    48
+  #define STATUS_LED     -1
+  #define HAS_TFT 1
+  // {cs, dc, rst, bl, mosi, sclk}; the screen's LED pin goes to 3V3, so bl is -1.
+  #define TFT_MAPS_INIT {{14, 2, 1, -1, 47, 21}, {14, 2, 1, -1, 47, 21}}
+#elif defined(BOARD_OCEANLABZ_AI_EXPLORER)
   // github.com/ocean-labz/OceanLabz-AI-Explorer-S3-Board (tools/pin_configuration/pins_ai_explorer_s3.h)
   #define BOARD_NAME "OceanLabz AI Explorer S3"
   #define SPK_I2S_BCLK   48   // MAX98357A
@@ -38,7 +55,7 @@
   #define RGB_LED_PIN    14   // WS2812B
   #define STATUS_LED     -1
   // 1.8" ST7735 128x160. OceanLabz changed the wiring once and there's no schematic, so both maps are
-  // here: {cs, dc, rst, bl, mosi, sclk}. The firmware uses whichever one PureStrings saved as working.
+  // here. The firmware uses whichever one PureStrings saved as working.
   #define HAS_TFT 1
   #define TFT_MAPS_INIT {{45, 1, 43, 44, 42, 38}, {45, 38, 1, 42, 43, 44}}
 #elif defined(BOARD_S3_EYE_PINOUT)

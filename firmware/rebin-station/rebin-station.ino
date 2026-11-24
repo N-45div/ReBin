@@ -1,14 +1,14 @@
-// ReBin station firmware (ESP32-S3).
-// The board is the station's eyes and voice: it captures a JPEG when the button is
-// pressed (or when Chrome asks), streams it over USB to the ReBin web app, and shows and
-// chimes the bin that Gemini (on-device or cloud) picked.
+// ReBin camera firmware (ESP32-S3).
+// Mounted above a bin, it streams what it sees over USB to the ReBin station page in Chrome, which notices
+// each item that lands in the bin and asks Gemini (on-device first) which stream it belongs to. The page
+// then tells this board what to show on its screen and which tones to play.
 //
 // USB protocol: newline-delimited JSON + raw JPEG payloads (see web/src/serial.ts).
-//   board → Chrome: {"evt":"hello",...}  {"evt":"button"}  {"evt":"jpeg","len":N}\n<N bytes>  {"evt":"log",...}
-//   Chrome → board: {"cmd":"ping"}  {"cmd":"snap"}
-//                   {"cmd":"result","cat":"...","tones":[f,ms,...],"title":"...","sub":"...","item":"...",
-//                    "color":"#rrggbb","src":"on-device|cloud|escalated"}
-//                   {"cmd":"tftmap","map":0|1}   (switch the screen wiring and restart)
+//   board → Chrome: {"evt":"hello",...}  {"evt":"button"}  {"evt":"log","msg":"..."}
+//                   {"evt":"jpeg","len":N,"why":"stream|snap|button"}\n<N bytes>
+//   Chrome → board: {"cmd":"ping"}  {"cmd":"snap"}  {"cmd":"stream","fps":3}  (0 stops)
+//                   {"cmd":"show","bg":"#rrggbb","title":"..","big":"..","sub":"..","foot":"..","tones":[f,ms,..]}
+//                   {"cmd":"tftmap","map":0|1}  {"cmd":"tfttab","tab":0|1|2}  (screen wiring / variant, restarts)
 
 #include <Arduino.h>
 #include <ArduinoJson.h>
@@ -21,6 +21,9 @@ static bool i2sOk = false;
 static const char *sensorName = "none";
 static I2SClass i2s;
 static String line;
+static uint32_t streamEveryMs = 0;   // 0 = not streaming
+static uint32_t lastFrameAt = 0;
+static int failedFrames = 0;
 
 static void sendJson(const String &s) {
   Serial.print(s);
@@ -50,6 +53,11 @@ static void sendHello() {
   sendJson(out);
 }
 
+static uint32_t parseColor(const char *hex) {
+  if (*hex == '#') hex++;
+  return strtoul(hex, nullptr, 16);
+}
+
 // ---------------- RGB LED ----------------
 static void led(uint8_t r, uint8_t g, uint8_t b) {
 #ifdef RGB_LED_PIN
@@ -66,8 +74,8 @@ static void led(uint8_t r, uint8_t g, uint8_t b) {
 
 struct TftPins { int8_t cs, dc, rst, bl, mosi, sclk; };
 static const TftPins TFT_MAPS[2] = TFT_MAPS_INIT;
+static const uint8_t TFT_TABS[3] = {INITR_BLACKTAB, INITR_GREENTAB, INITR_REDTAB};
 static Adafruit_ST7735 *tft = nullptr;
-static constexpr uint16_t BG = 0x10A5, INK = 0xEF7F, MUTED = 0xAD7A, DIM = 0x6B95, MINT = 0x6F35;
 
 static uint16_t rgb565(uint32_t rgb) {
   return ((rgb >> 8) & 0xF800) | ((rgb >> 5) & 0x07E0) | ((rgb >> 3) & 0x001F);
@@ -84,13 +92,13 @@ static String ascii(const String &s) {
 }
 
 // Centred and word-wrapped to the screen's width. Returns the y just below the text.
-static int wrapped(String s, int y, uint8_t size, uint16_t color) {
+static int wrapped(String s, int y, uint8_t size, uint16_t color, int maxY = 156) {
   s = ascii(s);
   s.trim();
   const int perLine = 128 / (6 * size);
   tft->setTextSize(size);
   tft->setTextColor(color);
-  while (s.length() && y < 156) {
+  while (s.length() && y + 8 * size <= maxY) {
     int cut = s.length();
     if (cut > perLine) {
       cut = s.lastIndexOf(' ', perLine);
@@ -107,53 +115,53 @@ static int wrapped(String s, int y, uint8_t size, uint16_t color) {
   return y;
 }
 
-static int tftMapInUse() {
+static int savedInt(const char *key, int fallback) {
   Preferences p;
-  int m = -1;
-  if (p.begin("rebin", true)) { m = p.getInt("tft", -1); p.end(); }
-  // Fall back to the wiring PureStrings found working on this same board.
-  if (m < 0 && p.begin("purestrings", true)) { m = p.getInt("tft", 0); p.end(); }
-  return m == 1 ? 1 : 0;
+  int v = -1;
+  if (p.begin("rebin", true)) { v = p.getInt(key, -1); p.end(); }
+  // On the AI Explorer, fall back to the wiring PureStrings found working on this same board.
+  if (v < 0 && strcmp(key, "tft") == 0 && p.begin("purestrings", true)) { v = p.getInt("tft", -1); p.end(); }
+  return v < 0 ? fallback : v;
+}
+
+static void saveInt(const char *key, int v) {
+  Preferences p;
+  p.begin("rebin", false);
+  p.putInt(key, v);
+  p.end();
 }
 
 static void setupScreen() {
-  const TftPins &p = TFT_MAPS[tftMapInUse()];
-  pinMode(p.bl, OUTPUT);
-  digitalWrite(p.bl, HIGH);
+  const TftPins &p = TFT_MAPS[savedInt("tft", 0) == 1 ? 1 : 0];
+  if (p.bl >= 0) {
+    pinMode(p.bl, OUTPUT);
+    digitalWrite(p.bl, HIGH);
+  }
   SPIClass *spi = new SPIClass(FSPI);
   spi->begin(p.sclk, -1, p.mosi, p.cs);
   tft = new Adafruit_ST7735(spi, p.cs, p.dc, p.rst);
-  tft->initR(INITR_BLACKTAB);
+  tft->initR(TFT_TABS[constrain(savedInt("tab", 0), 0, 2)]);
   tft->setRotation(0);
-  tft->fillScreen(BG);
+  tft->fillScreen(ST77XX_BLACK);
 }
 
-static void screenIdle(const String &status) {
-  tft->fillScreen(BG);
-  wrapped("ReBin", 36, 3, MINT);
-  wrapped("waste sorting station", 70, 1, MUTED);
-  wrapped(status, 100, 1, INK);
-  wrapped("press BOOT to scan", 144, 1, DIM);
-}
-
-static void screenLooking() {
-  tft->fillScreen(BG);
-  wrapped("Looking...", 70, 2, INK);
-}
-
-static void screenResult(const String &title, const String &sub, const String &item, const String &src, uint32_t color) {
-  tft->fillScreen(rgb565(color));
-  int y = wrapped(title, 12, 2, ST77XX_WHITE);
-  y = wrapped(sub, y + 4, 2, ST77XX_WHITE);
-  wrapped(item, y + 8, 1, ST77XX_WHITE);
-  // Where Gemini ran, along the bottom edge.
-  tft->fillRect(0, 146, 128, 14, ST77XX_BLACK);
-  wrapped(src, 149, 1, ST77XX_WHITE);
+// Title bar, a big line, a smaller line and a footer bar, on a background colour chosen by the page.
+static void screenShow(uint32_t bg, const String &title, const String &big, const String &sub, const String &foot) {
+  const uint16_t back = rgb565(bg);
+  tft->fillScreen(back);
+  wrapped(title, 8, 1, ST77XX_WHITE);
+  tft->drawFastHLine(10, 22, 108, ST77XX_WHITE);
+  const String b = ascii(big);
+  const uint8_t size = b.length() <= 6 ? 3 : 2;
+  int y = wrapped(b, 34, size, ST77XX_WHITE, 128);
+  wrapped(sub, y + 4, 1, ST77XX_WHITE, 142);
+  if (foot.length()) {
+    tft->fillRect(0, 146, 128, 14, ST77XX_BLACK);
+    wrapped(foot, 149, 1, ST77XX_WHITE);
+  }
 }
 #else
-static void screenIdle(const String &) {}
-static void screenLooking() {}
-static void screenResult(const String &, const String &, const String &, const String &, uint32_t) {}
+static void screenShow(uint32_t, const String &, const String &, const String &, const String &) {}
 #endif
 
 // ---------------- Camera ----------------
@@ -190,37 +198,39 @@ static bool initCamera() {
     switch (s->id.PID) {
       case OV2640_PID: sensorName = "OV2640"; break;
       case OV3660_PID: sensorName = "OV3660"; s->set_vflip(s, 1); s->set_brightness(s, 1); break;
-      case OV5640_PID: sensorName = "OV5640"; break;
+      case OV5640_PID: sensorName = "OV5640"; s->set_vflip(s, 1); break;
       default: sensorName = "unknown"; break;
     }
   }
   return true;
 }
 
-static void snapAndSend() {
-  if (!camOk) { logMsg("no camera"); return; }
-  screenLooking();
-  led(0, 0, 40);
-  // Drop a stale frame so the photo reflects what's in front of the lens right now.
+// Sends one frame. Gives up on a frame if Chrome stops reading (tab closed), and stops streaming after a
+// few, so the board doesn't spend its life blocked on USB.
+static bool sendFrame(const char *why) {
+  if (!camOk) { logMsg("no camera"); return false; }
   camera_fb_t *fb = esp_camera_fb_get();
-  if (fb) esp_camera_fb_return(fb);
-  fb = esp_camera_fb_get();
-  if (!fb) { logMsg("capture failed"); led(0, 0, 0); return; }
-#if STATUS_LED >= 0
-  digitalWrite(STATUS_LED, LOW);
-#endif
-  sendJson(String("{\"evt\":\"jpeg\",\"len\":") + fb->len + "}");
-  size_t sent = 0;
-  while (sent < fb->len) {
-    size_t n = Serial.write(fb->buf + sent, min((size_t)4096, fb->len - sent));
-    if (n == 0) delay(1);
-    sent += n;
+  if (fb && strcmp(why, "stream") != 0) {   // a snap should show the scene now, not a buffered frame
+    esp_camera_fb_return(fb);
+    fb = esp_camera_fb_get();
   }
-  Serial.flush();
+  if (!fb) { logMsg("capture failed"); return false; }
+  const size_t len = fb->len;
+  sendJson(String("{\"evt\":\"jpeg\",\"len\":") + len + ",\"why\":\"" + why + "\"}");
+  size_t sent = 0;
+  uint32_t lastProgress = millis();
+  while (sent < len && millis() - lastProgress < 300) {
+    size_t n = Serial.write(fb->buf + sent, min((size_t)4096, len - sent));
+    if (n) { sent += n; lastProgress = millis(); }
+    else delay(1);
+  }
   esp_camera_fb_return(fb);
-#if STATUS_LED >= 0
-  digitalWrite(STATUS_LED, HIGH);
-#endif
+  if (sent < len) {
+    if (++failedFrames >= 3) streamEveryMs = 0;
+    return false;
+  }
+  failedFrames = 0;
+  return true;
 }
 
 // ---------------- Sound ----------------
@@ -234,7 +244,7 @@ static void tone_i2s(int freq, int ms) {
     for (int i = 0; i < n; i++) {
       float t = (float)(done + i) / rate;
       float env = min(1.0f, min((done + i) / 160.0f, (total - done - i) / 160.0f)); // click-free edges
-      buf[i] = (int16_t)(sinf(2 * PI * freq * t) * 9000 * env);
+      buf[i] = freq > 0 ? (int16_t)(sinf(2 * PI * freq * t) * 9000 * env) : 0;
     }
     i2s.write((uint8_t *)buf, n * sizeof(int16_t));
     done += n;
@@ -258,17 +268,20 @@ static void handleLine(const String &l) {
   if (deserializeJson(doc, l)) return;
   String cmd = doc["cmd"] | "";
   if (cmd == "ping") {
+    failedFrames = 0;
     sendHello();
-    screenIdle(camOk ? "connected to Chrome" : "connected - no camera!");
-    led(0, 20, 0);
   } else if (cmd == "snap") {
-    snapAndSend();
-  } else if (cmd == "result") {
-    const char *hex = doc["color"] | "#71717a";
-    if (*hex == '#') hex++;
-    uint32_t color = strtoul(hex, nullptr, 16);
-    screenResult(doc["title"] | "", doc["sub"] | "", doc["item"] | "", doc["src"] | "", color);
-    led(((color >> 16) & 0xFF) / 4, ((color >> 8) & 0xFF) / 4, (color & 0xFF) / 4);
+    sendFrame("snap");
+  } else if (cmd == "stream") {
+    int fps = constrain((int)(doc["fps"] | 0), 0, 10);
+    streamEveryMs = fps ? 1000 / fps : 0;
+    failedFrames = 0;
+  } else if (cmd == "show") {
+    uint32_t bg = parseColor(doc["bg"] | "#10151a");
+    screenShow(bg, doc["title"] | "", doc["big"] | "", doc["sub"] | "", doc["foot"] | "");
+    bool dark = ((bg >> 16) & 0xFF) + ((bg >> 8) & 0xFF) + (bg & 0xFF) < 120;
+    if (dark) led(0, 0, 0);
+    else led(((bg >> 16) & 0xFF) / 4, ((bg >> 8) & 0xFF) / 4, (bg & 0xFF) / 4);
     int vals[16], n = 0;
     for (int v : doc["tones"].as<JsonArrayConst>()) {
       if (n < 16) vals[n++] = v;
@@ -276,11 +289,9 @@ static void handleLine(const String &l) {
     playTones(vals, n);
   }
 #if HAS_TFT
-  else if (cmd == "tftmap") {
-    Preferences p;
-    p.begin("rebin", false);
-    p.putInt("tft", (doc["map"] | 0) == 1 ? 1 : 0);
-    p.end();
+  else if (cmd == "tftmap" || cmd == "tfttab") {
+    if (cmd == "tftmap") saveInt("tft", (doc["map"] | 0) == 1 ? 1 : 0);
+    else saveInt("tab", constrain((int)(doc["tab"] | 0), 0, 2));
     delay(50);
     ESP.restart();
   }
@@ -301,6 +312,7 @@ void setup() {
   led(20, 10, 0);
 #if HAS_TFT
   setupScreen();
+  screenShow(0x10151a, "REBIN", "starting", "", "");
 #endif
   camOk = initCamera();
 #if SPK_I2S_DOUT >= 0
@@ -311,14 +323,14 @@ void setup() {
   ledcAttach(BUZZER_PIN, 2000, 8);
 #endif
   sendHello();
-  screenIdle(camOk ? "open ReBin in Chrome" : "camera not found");
+  screenShow(0x10151a, "REBIN", camOk ? "ready" : "no camera", camOk ? "open ReBin in Chrome" : "check the ribbon", "");
   led(0, 0, 0);
   const int boot[] = {523, 90, 784, 120};
   playTones(boot, 4);
 }
 
 void loop() {
-  // Button (debounced, falling edge) → photo goes straight to Chrome.
+  // Button (debounced, falling edge) → a photo of the whole bin, classified as is.
   static int last = HIGH;
   static uint32_t lastChange = 0;
   int now = digitalRead(SCAN_BUTTON);
@@ -327,8 +339,13 @@ void loop() {
     last = now;
     if (now == LOW) {
       sendJson("{\"evt\":\"button\"}");
-      snapAndSend();
+      sendFrame("button");
     }
+  }
+
+  if (streamEveryMs && millis() - lastFrameAt >= streamEveryMs) {
+    lastFrameAt = millis();
+    sendFrame("stream");
   }
 
   while (Serial.available()) {
