@@ -1,66 +1,127 @@
-# ReBin ♻ — a waste-sorting station built from e-waste
+# ReBin ♻ a smart meter for trash
 
-**ReBin tells you which bin your trash goes in — privately, offline, for free — using on-device Gemini Nano, and only calls the cloud when it has to.**
+**ReBin clips onto any dustbin and logs every item that goes in: what it is, which of the four waste
+streams it belongs to, and whether it went into the wrong bin. Gemini Nano decides on-device by default;
+the cloud is called only when it has to be.**
 
-In India, the biggest thing that keeps recycling from working is that waste isn't separated at source: one food-soiled packet in the dry bin can ruin a whole batch of recyclables. ReBin is a talking bin station for housing societies, campuses and offices. Hold an item up to the camera and it says, out loud, which bin it goes in and how to prep it ("PET bottle — rinse it, then the blue bin").
+**Live:** [rebin-meter.web.app](https://rebin-meter.web.app) (bin station) ·
+[dashboard](https://rebin-meter.web.app/display.html) ·
+[accuracy test](https://rebin-meter.web.app/eval.html)
 
-The station itself is built from hardware people already have: an ESP32 camera board, a laptop, and a **2016 Galaxy J7 Prime** rescued from a drawer as the bin-side display.
+## Why
 
-## How it uses Firebase AI Logic hybrid inference
+Since 1 April 2026, India's **Solid Waste Management Rules, 2026** require everyone to separate waste at
+source into four streams (wet, dry, sanitary and special care). **Bulk waste generators** (hostels,
+campuses, offices and large housing societies) carry extended responsibility for their waste, and the rules
+call for online tracking of the waste chain. But nobody measures what actually goes into each bin.
+Registers are filled in by hand, and a single wrong item (a chips packet in the wet bin, a battery in the
+dry bin) can spoil a whole batch of compost or recyclables.
 
-All AI runs through the Firebase AI Logic Web SDK (`firebase/ai`). Each scan goes through a three-tier router ([web/src/ai.ts](web/src/ai.ts)):
+## What it does
 
-| Tier | When | Mode | Why |
+A ReBin camera hangs over a bin and is told which stream that bin is for. Then, with no button to press:
+
+1. **It notices each drop.** It watches the camera feed for motion followed by a still scene with something
+   new in it, and crops around the new item ([web/src/motion.ts](web/src/motion.ts), unit-tested).
+2. **Gemini decides which stream the item belongs to**, on-device by default.
+3. **It checks the bin.** The right bin gets a chime. The wrong bin gets a red screen and, out loud,
+   *"Wrong bin. Chips packets are dry waste."* Batteries and medicines get handling advice.
+4. **It logs the item** (item, stream, estimated grams, wrong bin or not, where the AI ran) to Firestore,
+   with no photos stored.
+5. **The manager's dashboard** shows kg per stream today, the wrong-bin rate, the most common mistakes, a
+   live feed, and a weekly report written in the cloud.
+
+## Firebase AI Logic hybrid inference
+
+Every model call goes through the Firebase AI Logic Web SDK (`firebase/ai`), routed by
+[web/src/ai.ts](web/src/ai.ts):
+
+| Tier | When | How | Why |
 |---|---|---|---|
-| **1. On-device** | Every scan, on a device with Gemini Nano (Chrome desktop) | `PREFER_ON_DEVICE` | A camera at a bin sees people's faces, so images stay on the device. Scanning all day is free. Works offline. |
-| **2. Cloud fallback** | The device has no Nano (for example the J7 Prime) | same call: Firebase falls back automatically | The same code runs everywhere, so no user is left out. |
-| **3. Cloud escalation** | On-device answer is `unknown` or below the confidence threshold, and we're online | `ONLY_IN_CLOUD` with a stronger model | Hard items (Tetra Pak, blister packs, tube lights) get a second opinion. |
-| Weekly report | On demand | `PREFER_IN_CLOUD` | Heavy reasoning over many events. Falls back to Nano when offline. |
+| **1. On-device** | Every drop, on a hub with Gemini Nano (desktop Chrome) | `PREFER_ON_DEVICE` | A busy bin sees hundreds of items a day: on-device costs nothing per item, **photos of people's trash never leave the building**, and it keeps working in a basement with no network |
+| **2. Cloud fallback** | The device has no Nano (the manager's phone) | The same call; Firebase falls back automatically | One code path everywhere |
+| **3. Cloud escalation** | Nano says `unknown` or is below the confidence threshold, and we're online | `ONLY_IN_CLOUD`, a stronger model; if that model is overloaded, the lighter cloud model | Hard items get a second opinion |
+| Weekly report | On demand | `PREFER_IN_CLOUD`, falling back to Nano offline | Reasoning over a week of events |
 
-Each response's `inferenceSource` is shown in the UI along with a **routing trace** explaining *why* each path was taken. Classifications use **structured JSON output** on both paths (`responseConstraint` on-device, `responseSchema` in the cloud).
+Both paths use **structured output** with the same schema (`responseConstraint` on-device, `responseSchema`
+in the cloud). Every result carries its `inferenceSource`, and the station shows a **routing trace**
+explaining why each path was taken.
 
-### Other Firebase products
-- **App Check**: required for AI Logic (reCAPTCHA Enterprise in production, debug tokens in dev).
-- **Remote Config**: routing knobs (`classify_mode`, `escalate_below`, model names) and **city segregation rules** (`city_rules_json`). Bengaluru, Indore and Pune use different bin systems, so a station switches cities without a new release.
-- **Firestore**: scan events with an offline-persistent cache, so a station that loses internet keeps logging and syncs later. Live stats drive the J7 display.
-- **Authentication**: anonymous sign-in, so every write is attributed (enforced in [firestore.rules](firestore.rules)).
+### Accuracy
+
+25 everyday items, each photo labelled with its stream ([web/public/eval/set.json](web/public/eval/set.json),
+photos from Wikimedia Commons, credited on the test page). Cloud models are scored by
+`npm run eval:cloud`, with the app's own prompt, schema and App Check. Gemini Nano is scored in Chrome on
+the hub at [/eval.html](https://rebin-meter.web.app/eval.html).
+
+| Model | Where | Right |
+|---|---|---|
+| gemini-3.5-flash-lite (cloud fallback) | cloud | **25/25** |
+| gemini-3.8-flash (escalation) | cloud | see [results](web/public/eval/results-cloud.json) |
+| Gemini Nano | on-device (RTX 5050 laptop) | run /eval.html |
+
+These are clear, well-lit photos. A real bin is harder (other waste, shadows, hands), and that is what
+escalation is for.
+
+## Other Firebase products
+
+- **App Check** with **reCAPTCHA Enterprise** on the hosted site (AI Logic enforces it); debug tokens only in
+  local dev, and never in a production build.
+- **Firestore** with an offline-persistent cache: a station that loses its network keeps logging and syncs
+  later. Security rules validate every write ([firestore.rules](firestore.rules)).
+- **Remote Config**: routing knobs (`classify_mode`, `escalate_below`, model names) and the bin names,
+  colours and notes (`bin_rules_json`), so a site can change them without a release.
+- **Authentication**: anonymous sign-in, so every write is attributed.
+- **Hosting**: the station, dashboard and accuracy test.
 
 ## Hardware
 
 ```
-ESP32-S3 camera board ──USB (Web Serial)──▶ Laptop Chrome ──▶ Firebase AI Logic
-  camera · mic · speaker                     Gemini Nano on GPU     ├─ on-device (Nano)
-  button → snap → JPEG                                              └─ cloud Gemini
-                                                    │
-                                                    ▼ Firestore (realtime)
-                                  Galaxy J7 Prime (2016) display: big bin colour + stats,
-                                  scans with its own camera through cloud fallback
+ ReBin camera (over the bin)                      Hub: any PC with Chrome
+ ESP32-S3 + OV3660 camera ── USB (Web Serial) ──▶  drop detection + Gemini Nano ──▶ Firestore
+ 1.8" screen · speaker      ◀── what to show ───   (cloud when needed)               │
+                                                                                    ▼
+                                                                  Manager dashboard (any phone)
 ```
 
-- **ESP32-S3** ([firmware/](firmware/)): captures JPEG frames, streams them over USB to Chrome via the Web Serial API (no WiFi or server needed), and plays a per-category chime on its speaker.
-- **Laptop**: Chrome runs Gemini Nano on the GPU.
-- **Galaxy J7 Prime**: runs the display page ([web/display.html](web/display.html)).
+- **ReBin camera** ([firmware/](firmware/)): an ESP32-S3 camera board streams frames over USB, so no Wi-Fi
+  setup and no server, and it shows and plays whatever the station page tells it. Wiring is plug-in jumper
+  wires only: [docs/wiring.md](docs/wiring.md).
+- **Hub**: Chrome on a PC the site already has. It runs Gemini Nano where the hardware allows and uses the
+  cloud where it doesn't.
 
-No hardware? The hosted app works with a webcam or an uploaded photo.
+No hardware? The station works with a webcam or an uploaded photo.
 
 ## Run it
 
 ```bash
 cd web
-cp .env.example .env.local   # fill in your Firebase web config
+cp .env.example .env.local   # your Firebase web config
 npm install
-npm run dev                  # http://localhost:5173 (station) and /display.html
+npm run dev                  # http://localhost:5173 (station), /display.html, /eval.html
+npm test                     # drop-detector tests
+npm run eval:cloud           # cloud accuracy run (needs an App Check debug token)
 ```
 
 Firebase setup:
 1. Create a project and add a Web app. Copy its config into `web/.env.local`.
 2. **AI Logic**: enable the Gemini Developer API.
-3. **App Check**: register the web app with reCAPTCHA Enterprise. For local dev, run once, copy the debug token from the browser console into *App Check → Manage debug tokens*, and set it as `VITE_APPCHECK_DEBUG_TOKEN`.
+3. **App Check**: register the web app with reCAPTCHA Enterprise. For local dev, add a debug token under
+   *App Check → Manage debug tokens* and set it as `VITE_APPCHECK_DEBUG_TOKEN`.
 4. **Authentication**: enable the Anonymous provider.
-5. **Firestore**: create the database, then run `firebase deploy --only firestore:rules`.
-6. Optional: **Remote Config**: add the parameters listed in [web/src/firebase.ts](web/src/firebase.ts) to override the defaults.
+5. **Firestore**: create the database, then `firebase deploy --only firestore:rules`.
+6. Optional, **Remote Config**: override the parameters listed in [web/src/firebase.ts](web/src/firebase.ts).
 
-On-device inference needs desktop Chrome 139+ with Gemini Nano. Check `chrome://on-device-internals`. Without it, everything still works through cloud fallback.
+On-device inference needs desktop Chrome with Gemini Nano (check `chrome://on-device-internals`). Without
+it, everything still works through cloud fallback.
+
+## Limits
+
+- Weights are **estimated from the photo** by the model, not measured. A load cell under the bin is the
+  next step.
+- The station is mounted on one bin and judges one item at a time. Two items dropped together are judged
+  as one.
+- ReBin's reports are internal monitoring, not a legal filing.
 
 ## License
 
