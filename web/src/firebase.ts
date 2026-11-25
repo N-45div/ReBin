@@ -63,7 +63,7 @@ export type Settings = {
 };
 
 const defaults: Settings = {
-  city: "bengaluru",
+  city: "delhi",
   rules: DEFAULT_RULES,
   classifyMode: "PREFER_ON_DEVICE",
   escalateBelow: 0.6,
