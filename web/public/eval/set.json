@@ -1,0 +1,205 @@
+{
+ "about": "ReBin accuracy set: 25 everyday items, photos from Wikimedia Commons (linked, not copied).",
+ "items": [
+  {
+   "label": "banana peel",
+   "stream": "wet",
+   "image": "https://thumb.wikimedia.org/wikipedia/commons/thumb/6/64/Banane-A-05_cropped.jpg/500px-Banane-A-05_cropped.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+   "source": "https://commons.wikimedia.org/wiki/File:Banane-A-05_cropped.jpg",
+   "license": "Public domain",
+   "author": "Priwo"
+  },
+  {
+   "label": "broken egg",
+   "stream": "wet",
+   "image": "https://thumb.wikimedia.org/wikipedia/commons/thumb/2/26/Broken_egg_on_black_surface.jpg/500px-Broken_egg_on_black_surface.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+   "source": "https://commons.wikimedia.org/wiki/File:Broken_egg_on_black_surface.jpg",
+   "license": "CC BY-SA 4.0",
+   "author": "Balise42"
+  },
+  {
+   "label": "used tea bag",
+   "stream": "wet",
+   "image": "https://thumb.wikimedia.org/wikipedia/commons/thumb/9/9f/Two_used_tea_bags.jpg/500px-Two_used_tea_bags.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+   "source": "https://commons.wikimedia.org/wiki/File:Two_used_tea_bags.jpg",
+   "license": "CC BY-SA 2.0",
+   "author": "Naama ym from Tel-Aviv, Israel"
+  },
+  {
+   "label": "vegetable peels",
+   "stream": "wet",
+   "image": "https://thumb.wikimedia.org/wikipedia/commons/thumb/1/17/Kitchen_food_waste%2C_vegetable_peelings_%26_coffee_grounds_in_biodegradable_bag.jpg/500px-Kitchen_food_waste%2C_vegetable_peelings_%26_coffee_grounds_in_biodegradable_bag.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+   "source": "https://commons.wikimedia.org/wiki/File:Kitchen_food_waste,_vegetable_peelings_%26_coffee_grounds_in_biodegradable_bag.jpg",
+   "license": "CC BY-SA 4.0",
+   "author": "Tek monde"
+  },
+  {
+   "label": "food waste",
+   "stream": "wet",
+   "image": "https://thumb.wikimedia.org/wikipedia/commons/thumb/d/d1/Food_waste_in_a_blue_waste_container.jpg/500px-Food_waste_in_a_blue_waste_container.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+   "source": "https://commons.wikimedia.org/wiki/File:Food_waste_in_a_blue_waste_container.jpg",
+   "license": "CC BY 2.0",
+   "author": "Nick Saltmarsh"
+  },
+  {
+   "label": "oranges",
+   "stream": "wet",
+   "image": "https://thumb.wikimedia.org/wikipedia/commons/thumb/e/e3/Oranges_-_whole-halved-segment.jpg/500px-Oranges_-_whole-halved-segment.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+   "source": "https://commons.wikimedia.org/wiki/File:Oranges_-_whole-halved-segment.jpg",
+   "license": "CC BY-SA 4.0",
+   "author": "Ivar Leidus"
+  },
+  {
+   "label": "wilted flowers",
+   "stream": "wet",
+   "image": "https://thumb.wikimedia.org/wikipedia/commons/thumb/7/73/Wilted_flowers_on_Friedhof_Obermenzing_01.jpg/500px-Wilted_flowers_on_Friedhof_Obermenzing_01.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+   "source": "https://commons.wikimedia.org/wiki/File:Wilted_flowers_on_Friedhof_Obermenzing_01.jpg",
+   "license": "CC BY-SA 4.0",
+   "author": "Kritzolina"
+  },
+  {
+   "label": "plastic bottle",
+   "stream": "dry",
+   "image": "https://thumb.wikimedia.org/wikipedia/commons/thumb/0/04/202410_%E6%8A%8A%E7%A9%BA%E5%AF%B6%E7%89%B9%E7%93%B6%E7%95%B6%E9%96%80%E6%AA%94%E9%98%BB%E6%AD%A2%E9%97%9C%E9%96%80.jpg/500px-202410_%E6%8A%8A%E7%A9%BA%E5%AF%B6%E7%89%B9%E7%93%B6%E7%95%B6%E9%96%80%E6%AA%94%E9%98%BB%E6%AD%A2%E9%97%9C%E9%96%80.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+   "source": "https://commons.wikimedia.org/wiki/File:202410_%E6%8A%8A%E7%A9%BA%E5%AF%B6%E7%89%B9%E7%93%B6%E7%95%B6%E9%96%80%E6%AA%94%E9%98%BB%E6%AD%A2%E9%97%9C%E9%96%80.jpg",
+   "license": "CC BY 4.0",
+   "author": "Junyu-K"
+  },
+  {
+   "label": "chips packet",
+   "stream": "dry",
+   "image": "https://thumb.wikimedia.org/wikipedia/commons/thumb/6/63/2020-07-20_16_06_49_A_bag_of_PopCorners_Flourish_Harvest_Kale_Veggie_Crisps_in_Chantilly%2C_Fairfax_County%2C_Virginia.jpg/500px-2020-07-20_16_06_49_A_bag_of_PopCorners_Flourish_Harvest_Kale_Veggie_Crisps_in_Chantilly%2C_Fairfax_County%2C_Virginia.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+   "source": "https://commons.wikimedia.org/wiki/File:2020-07-20_16_06_49_A_bag_of_PopCorners_Flourish_Harvest_Kale_Veggie_Crisps_in_Chantilly,_Fairfax_County,_Virginia.jpg",
+   "license": "CC BY-SA 4.0",
+   "author": "Famartin"
+  },
+  {
+   "label": "newspapers",
+   "stream": "dry",
+   "image": "https://thumb.wikimedia.org/wikipedia/commons/thumb/1/10/A_stack_of_newspapers.jpg/500px-A_stack_of_newspapers.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+   "source": "https://commons.wikimedia.org/wiki/File:A_stack_of_newspapers.jpg",
+   "license": "CC BY-SA 2.0",
+   "author": "Daniel R. Blume from Orange County,  California, USA"
+  },
+  {
+   "label": "cardboard box",
+   "stream": "dry",
+   "image": "https://thumb.wikimedia.org/wikipedia/commons/thumb/d/d7/Cardboard_box.jpg/500px-Cardboard_box.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+   "source": "https://commons.wikimedia.org/wiki/File:Cardboard_box.jpg",
+   "license": "CC BY-SA 4.0",
+   "author": "MrBeastRapper"
+  },
+  {
+   "label": "crushed cans",
+   "stream": "dry",
+   "image": "https://thumb.wikimedia.org/wikipedia/commons/thumb/4/4d/USMC-110114-M-2664B-059.jpg/500px-USMC-110114-M-2664B-059.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+   "source": "https://commons.wikimedia.org/wiki/File:USMC-110114-M-2664B-059.jpg",
+   "license": "Public domain",
+   "author": "Lance Cpl. Miranda Blackburn"
+  },
+  {
+   "label": "glass bottle",
+   "stream": "dry",
+   "image": "https://thumb.wikimedia.org/wikipedia/commons/thumb/b/b3/Clear_empty_glass_bottle.jpg/500px-Clear_empty_glass_bottle.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+   "source": "https://commons.wikimedia.org/wiki/File:Clear_empty_glass_bottle.jpg",
+   "license": "CC BY-SA 4.0",
+   "author": "Santeri Viinamäki"
+  },
+  {
+   "label": "drink cartons",
+   "stream": "dry",
+   "image": "https://thumb.wikimedia.org/wikipedia/commons/thumb/5/5e/Dornbirn-Klaus_Thaler-collection_drink_paper_cartons-Tetra_Pak-01ASD.jpg/500px-Dornbirn-Klaus_Thaler-collection_drink_paper_cartons-Tetra_Pak-01ASD.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+   "source": "https://commons.wikimedia.org/wiki/File:Dornbirn-Klaus_Thaler-collection_drink_paper_cartons-Tetra_Pak-01ASD.jpg",
+   "license": "CC BY-SA 4.0",
+   "author": "Asurnipal"
+  },
+  {
+   "label": "thermocol",
+   "stream": "dry",
+   "image": "https://thumb.wikimedia.org/wikipedia/commons/thumb/6/65/Expanded_polystyrene_foam_dunnage.jpg/500px-Expanded_polystyrene_foam_dunnage.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+   "source": "https://commons.wikimedia.org/wiki/File:Expanded_polystyrene_foam_dunnage.jpg",
+   "license": "CC BY-SA 3.0",
+   "author": "User:Acdx"
+  },
+  {
+   "label": "plastic carry bag",
+   "stream": "dry",
+   "image": "https://thumb.wikimedia.org/wikipedia/commons/thumb/5/57/Plastic_shopping_bag_of_SATY.JPG/500px-Plastic_shopping_bag_of_SATY.JPG?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+   "source": "https://commons.wikimedia.org/wiki/File:Plastic_shopping_bag_of_SATY.JPG",
+   "license": "CC BY-SA 4.0",
+   "author": "Tokumeigakarinoaoshima"
+  },
+  {
+   "label": "disposable diaper",
+   "stream": "sanitary",
+   "image": "https://thumb.wikimedia.org/wikipedia/commons/thumb/e/e2/Newborn_disposable_nappy.jpg/500px-Newborn_disposable_nappy.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+   "source": "https://commons.wikimedia.org/wiki/File:Newborn_disposable_nappy.jpg",
+   "license": "CC BY-SA 4.0",
+   "author": "Headlock0225"
+  },
+  {
+   "label": "sanitary pad",
+   "stream": "sanitary",
+   "image": "https://upload.wikimedia.org/wikipedia/commons/0/0c/Sanitary_towel_1.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail_unscaled",
+   "source": "https://commons.wikimedia.org/wiki/File:Sanitary_towel_1.jpg",
+   "license": "CC BY-SA 3.0",
+   "author": "?"
+  },
+  {
+   "label": "adhesive bandage",
+   "stream": "sanitary",
+   "image": "https://thumb.wikimedia.org/wikipedia/commons/thumb/4/46/Sparadrap_4.jpg/500px-Sparadrap_4.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+   "source": "https://commons.wikimedia.org/wiki/File:Sparadrap_4.jpg",
+   "license": "CeCILL",
+   "author": "Photograph by Rama"
+  },
+  {
+   "label": "AA battery",
+   "stream": "special_care",
+   "image": "https://thumb.wikimedia.org/wikipedia/commons/thumb/c/c8/AA_VARTA_battery-side_PNr%C2%B00782.jpg/500px-AA_VARTA_battery-side_PNr%C2%B00782.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+   "source": "https://commons.wikimedia.org/wiki/File:AA_VARTA_battery-side_PNr%C2%B00782.jpg",
+   "license": "CC BY-SA 4.0",
+   "author": "D-Kuru"
+  },
+  {
+   "label": "medicine blister pack",
+   "stream": "special_care",
+   "image": "https://thumb.wikimedia.org/wikipedia/commons/thumb/2/2b/A_blister_pack_of_Androcur_50mg_tablets_in_Turkey_%28obverse%29.jpg/500px-A_blister_pack_of_Androcur_50mg_tablets_in_Turkey_%28obverse%29.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+   "source": "https://commons.wikimedia.org/wiki/File:A_blister_pack_of_Androcur_50mg_tablets_in_Turkey_(obverse).jpg",
+   "license": "CC0",
+   "author": "沈澄心"
+  },
+  {
+   "label": "phone charger",
+   "stream": "special_care",
+   "image": "https://thumb.wikimedia.org/wikipedia/commons/thumb/a/ae/Phone_charger_2026.jpg/500px-Phone_charger_2026.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+   "source": "https://commons.wikimedia.org/wiki/File:Phone_charger_2026.jpg",
+   "license": "CC BY-SA 3.0",
+   "author": "Сергей Михель"
+  },
+  {
+   "label": "CFL bulb",
+   "stream": "special_care",
+   "image": "https://thumb.wikimedia.org/wikipedia/commons/thumb/0/00/Lamp_harp_with_fluorescent_bulb.jpg/500px-Lamp_harp_with_fluorescent_bulb.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+   "source": "https://commons.wikimedia.org/wiki/File:Lamp_harp_with_fluorescent_bulb.jpg",
+   "license": "CC BY-SA 4.0",
+   "author": "Verne Equinox"
+  },
+  {
+   "label": "syringe",
+   "stream": "special_care",
+   "image": "https://thumb.wikimedia.org/wikipedia/commons/thumb/1/10/Baxa_syringe.jpg/500px-Baxa_syringe.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+   "source": "https://commons.wikimedia.org/wiki/File:Baxa_syringe.jpg",
+   "license": "CC BY 4.0",
+   "author": "多多123"
+  },
+  {
+   "label": "aerosol can",
+   "stream": "special_care",
+   "image": "https://thumb.wikimedia.org/wikipedia/commons/thumb/a/af/Aerosol.png/500px-Aerosol.png?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+   "source": "https://commons.wikimedia.org/wiki/File:Aerosol.png",
+   "license": "CC BY-SA 3.0",
+   "author": "PiccoloNamek"
+  }
+ ]
+}

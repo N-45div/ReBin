@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>ReBin Accuracy</title>
+  </head>
+  <body>
+    <header class="bar">
+      <div class="brand"><span class="logo">♻</span> ReBin <small>accuracy test</small></div>
+      <div class="chips"><span class="chip" id="chip-nano">Nano: …</span><span class="chip" id="chip-net">…</span></div>
+    </header>
+    <main class="grid">
+      <section class="panel wide">
+        <p>25 everyday items, each photo labelled with its stream under the Solid Waste Management Rules, 2026.
+          Each one goes to <b>Gemini Nano on this device alone</b>, then through the <b>full ReBin router</b>
+          (Nano, escalating to the cloud when unsure). With Wi-Fi off, the Nano column still runs.</p>
+        <div class="actions">
+          <button id="btn-run" class="accent">Run the test</button>
+          <button id="btn-copy" disabled>Copy results</button>
+        </div>
+        <div id="summary" class="tiles eval-summary"></div>
+        <table class="eval">
+          <thead><tr><th></th><th>Item</th><th>Expected</th><th>Nano alone</th><th>ReBin router</th></tr></thead>
+          <tbody id="rows"></tbody>
+        </table>
+        <p class="hint" id="credits"></p>
+      </section>
+    </main>
+    <script type="module" src="/src/eval.ts"></script>
+  </body>
+</html>

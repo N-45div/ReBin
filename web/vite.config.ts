@@ -8,6 +8,7 @@ export default defineConfig({
       input: {
         station: resolve(import.meta.dirname, "index.html"),
         display: resolve(import.meta.dirname, "display.html"),
+        eval: resolve(import.meta.dirname, "eval.html"),
       },
     },
   },
