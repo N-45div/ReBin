@@ -54,14 +54,19 @@ photos from Wikimedia Commons, credited on the test page). Cloud models are scor
 `npm run eval:cloud`, with the app's own prompt, schema and App Check. Gemini Nano is scored in Chrome on
 the hub at [/eval.html](https://rebin-meter.web.app/eval.html).
 
-| Model | Where | Right |
-|---|---|---|
-| gemini-3.5-flash-lite (cloud fallback) | cloud | **25/25** |
-| gemini-3.8-flash (escalation) | cloud | see [results](web/public/eval/results-cloud.json) |
-| Gemini Nano | on-device (RTX 5050 laptop) | run /eval.html |
+| Model | Role | Right | Time per item |
+|---|---|---|---|
+| gemini-3.5-flash-lite | cloud fallback | **25/25** (two runs) | ~3.1 s |
+| Gemini Nano | on-device (RTX 5050 laptop) | run /eval.html | |
 
-These are clear, well-lit photos. A real bin is harder (other waste, shadows, hands), and that is what
-escalation is for.
+Cloud results: [web/public/eval/results-cloud.json](web/public/eval/results-cloud.json). These are clear,
+well-lit photos; a real bin is harder (other waste, shadows, hands), and that is what escalation is for.
+
+**Why on-device first also protects the cloud.** On a free-tier project, the stronger cloud model
+(gemini-3.5-flash, used for escalation and reports) allows about 20 requests a day; testing used them up in
+minutes. A bin that sent every drop to the cloud would run out before lunch. With Nano deciding by default,
+the stronger model is kept for the rare unsure item, and if it's out of quota or overloaded, escalation
+falls back to the light model (`gemini-3.5-flash-lite`) instead of failing.
 
 ## Other Firebase products
 

@@ -1,0 +1,212 @@
+{
+ "results": {
+  "gemini-3.5-flash-lite": {
+   "when": "2026-11-25T07:34:36.380Z",
+   "right": 25,
+   "of": 25,
+   "avgMs": 3121,
+   "rows": [
+    {
+     "label": "banana peel",
+     "expected": "wet",
+     "got": "wet",
+     "confidence": 0.99,
+     "item": "banana peel",
+     "ms": 2975
+    },
+    {
+     "label": "broken egg",
+     "expected": "wet",
+     "got": "wet",
+     "confidence": 0.99,
+     "item": "egg",
+     "ms": 3164
+    },
+    {
+     "label": "used tea bag",
+     "expected": "wet",
+     "got": "wet",
+     "confidence": 0.95,
+     "item": "used tea bag",
+     "ms": 2923
+    },
+    {
+     "label": "vegetable peels",
+     "expected": "wet",
+     "got": "wet",
+     "confidence": 0.98,
+     "item": "vegetable peelings and scraps",
+     "ms": 3135
+    },
+    {
+     "label": "food waste",
+     "expected": "wet",
+     "got": "wet",
+     "confidence": 0.95,
+     "item": "food scraps and vegetable peels",
+     "ms": 4320
+    },
+    {
+     "label": "oranges",
+     "expected": "wet",
+     "got": "wet",
+     "confidence": 0.98,
+     "item": "orange",
+     "ms": 3981
+    },
+    {
+     "label": "wilted flowers",
+     "expected": "wet",
+     "got": "wet",
+     "confidence": 0.95,
+     "item": "flowers",
+     "ms": 3058
+    },
+    {
+     "label": "plastic bottle",
+     "expected": "dry",
+     "got": "dry",
+     "confidence": 0.98,
+     "item": "plastic water bottle",
+     "ms": 2434
+    },
+    {
+     "label": "chips packet",
+     "expected": "dry",
+     "got": "dry",
+     "confidence": 0.98,
+     "item": "chip packet",
+     "ms": 4546
+    },
+    {
+     "label": "newspapers",
+     "expected": "dry",
+     "got": "dry",
+     "confidence": 0.99,
+     "item": "newspaper",
+     "ms": 2588
+    },
+    {
+     "label": "cardboard box",
+     "expected": "dry",
+     "got": "dry",
+     "confidence": 0.95,
+     "item": "cardboard box",
+     "ms": 3107
+    },
+    {
+     "label": "crushed cans",
+     "expected": "dry",
+     "got": "dry",
+     "confidence": 0.95,
+     "item": "baled aluminum cans",
+     "ms": 3009
+    },
+    {
+     "label": "glass bottle",
+     "expected": "dry",
+     "got": "dry",
+     "confidence": 0.98,
+     "item": "glass bottle",
+     "ms": 4912
+    },
+    {
+     "label": "drink cartons",
+     "expected": "dry",
+     "got": "dry",
+     "confidence": 0.85,
+     "item": "carton",
+     "ms": 3376
+    },
+    {
+     "label": "thermocol",
+     "expected": "dry",
+     "got": "dry",
+     "confidence": 0.95,
+     "item": "thermocol packaging block",
+     "ms": 2578
+    },
+    {
+     "label": "plastic carry bag",
+     "expected": "dry",
+     "got": "dry",
+     "confidence": 0.95,
+     "item": "plastic carry bag",
+     "ms": 2746
+    },
+    {
+     "label": "disposable diaper",
+     "expected": "sanitary",
+     "got": "sanitary",
+     "confidence": 0.99,
+     "item": "diaper",
+     "ms": 2924
+    },
+    {
+     "label": "sanitary pad",
+     "expected": "sanitary",
+     "got": "sanitary",
+     "confidence": 0.98,
+     "item": "sanitary pad",
+     "ms": 2592
+    },
+    {
+     "label": "adhesive bandage",
+     "expected": "sanitary",
+     "got": "sanitary",
+     "confidence": 0.95,
+     "item": "bandage",
+     "ms": 2832
+    },
+    {
+     "label": "AA battery",
+     "expected": "special_care",
+     "got": "special_care",
+     "confidence": 0.99,
+     "item": "AA battery",
+     "ms": 3268
+    },
+    {
+     "label": "medicine blister pack",
+     "expected": "special_care",
+     "got": "special_care",
+     "confidence": 0.98,
+     "item": "medicine blister pack",
+     "ms": 2991
+    },
+    {
+     "label": "phone charger",
+     "expected": "special_care",
+     "got": "special_care",
+     "confidence": 0.98,
+     "item": "phone charger and cable",
+     "ms": 2206
+    },
+    {
+     "label": "CFL bulb",
+     "expected": "special_care",
+     "got": "special_care",
+     "confidence": 0.95,
+     "item": "CFL bulb",
+     "ms": 2955
+    },
+    {
+     "label": "syringe",
+     "expected": "special_care",
+     "got": "special_care",
+     "confidence": 0.99,
+     "item": "syringe",
+     "ms": 2357
+    },
+    {
+     "label": "aerosol can",
+     "expected": "special_care",
+     "got": "special_care",
+     "confidence": 0.95,
+     "item": "aerosol can",
+     "ms": 3053
+    }
+   ]
+  }
+ }
+}
