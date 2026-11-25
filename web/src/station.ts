@@ -18,6 +18,8 @@ const autoBox = $<HTMLInputElement>("auto");
 const speakAll = $<HTMLInputElement>("speak-all");
 const station = new Station();
 const detector = new DropDetector();
+// Console hook for setup, e.g. rebin.send({ cmd: "tfttab", tab: 1 }) for another screen variant.
+Object.assign(window, { rebin: { send: (o: object) => station.send(o) } });
 let mode: "none" | "esp" | "cam" = "none";
 let busy = false;
 let today: Stats | null = null;
