@@ -68,8 +68,10 @@ const defaults: Settings = {
   classifyMode: "PREFER_ON_DEVICE",
   escalateBelow: 0.6,
   cloudFallbackModel: "gemini-3.5-flash-lite",
-  escalationModel: "gemini-3.8-flash",
-  reportModel: "gemini-3.8-flash",
+  // The stronger model's free tier is small (about 20 requests a day), which suits escalation: it's for
+  // the rare item Nano is unsure about. If it's out of quota, the router falls back to the light model.
+  escalationModel: "gemini-3.5-flash",
+  reportModel: "gemini-3.5-flash",
 };
 
 export let settings: Settings = { ...defaults };

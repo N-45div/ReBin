@@ -234,21 +234,27 @@ export async function downloadOnDeviceModel(onProgress: (pct: number) => void): 
 // Waste report for the site manager: heavy reasoning over many events, so prefer the cloud
 // (falls back to Nano if offline).
 export async function wasteReport(summaryJson: string): Promise<{ text: string; source: string }> {
-  const model = getGenerativeModel(ai, {
+  const ask = (model: string) => getGenerativeModel(ai, {
     mode: InferenceMode.PREFER_IN_CLOUD,
-    inCloudParams: { model: settings.reportModel },
-  });
-  const res = await model.generateContent(
-    `You write a short waste report for the manager of a housing society, campus or office in India, which
-must separate waste into the four streams of the Solid Waste Management Rules, 2026 (wet, dry, sanitary,
-special care). Using this JSON summary of what ReBin's bin cameras logged, write at most 6 short bullets:
-the quantity per stream and its share, contamination (which bins received the wrong waste, and the top
-mistakes), how many decisions ran on-device, and two concrete actions for next week. Be specific, no fluff.
-Masses are AI estimates from photos: say so once. This is an internal monitoring summary, not a legal
-filing.\n\n${summaryJson}`,
-  );
+    inCloudParams: { model },
+  }).generateContent(REPORT_PROMPT + summaryJson);
+  let res;
+  try {
+    res = await ask(settings.reportModel);
+  } catch (e) {
+    if (!overloaded(e) || settings.reportModel === settings.cloudFallbackModel) throw e;
+    res = await ask(settings.cloudFallbackModel); // stronger model out of quota or overloaded
+  }
   return {
     text: res.response.text(),
     source: res.response.inferenceSource === InferenceSource.ON_DEVICE ? "ON_DEVICE" : "IN_CLOUD",
   };
 }
+
+const REPORT_PROMPT = `You write a short waste report for the manager of a housing society, campus or office
+in India, which must separate waste into the four streams of the Solid Waste Management Rules, 2026 (wet, dry,
+sanitary, special care). Using this JSON summary of what ReBin's bin cameras logged, write at most 6 short
+bullets: the quantity per stream and its share, contamination (which bins received the wrong waste, and the
+top mistakes), how many decisions ran on-device, and two concrete actions for next week. Be specific, no
+fluff. Masses are AI estimates from photos: say so once. This is an internal monitoring summary, not a legal
+filing.\n\n`;
