@@ -74,7 +74,7 @@ const MODE: Record<string, InferenceMode> = {
   ONLY_IN_CLOUD: InferenceMode.ONLY_IN_CLOUD,
 };
 
-let cache: { key: string; hybrid: GenerativeModel; escalation: GenerativeModel } | null = null;
+let cache: { key: string; hybrid: GenerativeModel; escalation: GenerativeModel; spare: GenerativeModel } | null = null;
 
 function models() {
   const key = [settings.classifyMode, settings.cloudFallbackModel, settings.escalationModel].join("|");
@@ -96,17 +96,20 @@ function models() {
       promptOptions: { responseConstraint: verdictSchema as any },
     },
   });
-  const escalation = getGenerativeModel(ai, {
+  const cloudOnly = (model: string) => getGenerativeModel(ai, {
     mode: InferenceMode.ONLY_IN_CLOUD,
     inCloudParams: {
-      model: settings.escalationModel,
+      model,
       systemInstruction: SYSTEM + "\nA smaller on-device model was unsure about this item. Look carefully.",
       generationConfig: cloudCfg,
     },
   });
-  cache = { key, hybrid, escalation };
+  // The stronger model is sometimes overloaded ("high demand"); the lighter one is the spare.
+  cache = { key, hybrid, escalation: cloudOnly(settings.escalationModel), spare: cloudOnly(settings.cloudFallbackModel) };
   return cache;
 }
+
+const overloaded = (e: any) => /\b(429|500|503)\b|high demand|overloaded|unavailable|exhausted/i.test(String(e?.message ?? e));
 
 function parseVerdict(text: string): Verdict {
   let raw: any;
@@ -129,7 +132,7 @@ function parseVerdict(text: string): Verdict {
 const PROMPT = "Which waste stream does the newest item in this photo belong to?";
 
 export async function classify(jpegBase64: string): Promise<ClassifyResult> {
-  const { hybrid, escalation } = models();
+  const { hybrid, escalation, spare } = models();
   const image = { type: "inlineData" as const, inlineData: { mimeType: "image/jpeg", data: jpegBase64 } };
   const trace: RouteStep[] = [];
 
@@ -167,10 +170,39 @@ export async function classify(jpegBase64: string): Promise<ClassifyResult> {
       } catch (e: any) {
         trace.push({ tier: "cloud-escalation", source: "ERROR", model: settings.escalationModel,
           ms: Math.round(performance.now() - t0), reason: "Escalation failed: " + (e?.message ?? e) });
+        if (overloaded(e) && settings.cloudFallbackModel !== settings.escalationModel) {
+          t0 = performance.now();
+          try {
+            const r3 = await spare.generateContent([PROMPT, image]);
+            verdict = parseVerdict(r3.response.text());
+            escalated = true;
+            trace.push({ tier: "cloud-escalation", source: "IN_CLOUD", model: settings.cloudFallbackModel,
+              ms: Math.round(performance.now() - t0), reason: "Stronger model overloaded → asked the lighter cloud model" });
+          } catch (e2: any) {
+            trace.push({ tier: "cloud-escalation", source: "ERROR", model: settings.cloudFallbackModel,
+              ms: Math.round(performance.now() - t0), reason: "Kept the on-device answer: " + (e2?.message ?? e2) });
+          }
+        }
       }
     }
   }
   return { verdict, trace, escalated };
+}
+
+// Gemini Nano alone, no cloud at all: used by the accuracy page (and works with Wi-Fi off).
+let nanoOnly: GenerativeModel | null = null;
+export async function classifyOnDeviceOnly(jpegBase64: string): Promise<{ verdict: Verdict; ms: number }> {
+  nanoOnly ??= getGenerativeModel(ai, {
+    mode: InferenceMode.ONLY_ON_DEVICE,
+    onDeviceParams: {
+      createOptions: ON_DEVICE_CREATE as any,
+      promptOptions: { responseConstraint: verdictSchema as any },
+    },
+  });
+  const image = { type: "inlineData" as const, inlineData: { mimeType: "image/jpeg", data: jpegBase64 } };
+  const t0 = performance.now();
+  const res = await nanoOnly.generateContent([PROMPT, image]);
+  return { verdict: parseVerdict(res.response.text()), ms: Math.round(performance.now() - t0) };
 }
 
 // Checks whether Chrome's built-in model is usable for image+text on this device.
