@@ -58,6 +58,8 @@ India's Solid Waste Management Rules, 2026:
   chemicals, pesticides, CFL or tube lights, aerosol cans
 - unknown: nothing new is clearly visible, or you genuinely cannot tell
 recyclable is true only for clean, dry paper, cardboard, rigid plastic, metal or glass.
+The bin itself is not the item: ignore its walls, its liner bag and any sheet lining its bottom (a bin can
+be a cardboard box). If you only see the bin, answer unknown.
 Be honest about confidence: below 0.6 if the item is blurry, partly hidden or ambiguous.
 Respond only with JSON matching the schema.`;
 

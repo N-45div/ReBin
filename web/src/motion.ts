@@ -99,6 +99,14 @@ export class DropDetector {
     this.o = { ...DEFAULTS, ...opts };
   }
 
+  /** Where this frame differs from the empty bin, for a manual scan; null if nothing new is in it. */
+  changedBox(gray: Uint8Array): Box | null {
+    if (!this.base) return null;
+    const mask = denoise(diffMask(gray, this.base, this.o.pixel));
+    const s = share(mask);
+    return s < this.o.minArea || s > this.o.maxArea ? null : bbox(mask);
+  }
+
   /** What the bin looks like now becomes "empty". */
   rebase(gray: ArrayLike<number>) {
     this.base = Float32Array.from(gray);

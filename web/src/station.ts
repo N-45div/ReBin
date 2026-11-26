@@ -206,11 +206,25 @@ async function onCameraFrame(jpeg: Uint8Array, why: FrameReason) {
     if (old.startsWith("blob:")) URL.revokeObjectURL(old);
     frame.hidden = false;
     $("placeholder").hidden = true;
+    const bmp = await createImageBitmap(blob);
     if (why !== "stream") {
-      runScan(bytesToBase64(jpeg), "rebin-camera"); // button or "Scan now": the whole frame
+      // Button or "Scan now": crop around whatever is new in the bin, else send the whole view.
+      try {
+        const g = grayFrom(bmp);
+        const box = detector.changedBox(g);
+        if (box) {
+          const b = padBox(box);
+          showBox(b);
+          runScan(cropJpeg(bmp, bmp.width, bmp.height, b), "rebin-camera");
+        } else {
+          runScan(bytesToBase64(jpeg), "rebin-camera");
+        }
+        detector.rebase(g); // counted now: don't count it again as a drop
+      } finally {
+        bmp.close();
+      }
       return;
     }
-    const bmp = await createImageBitmap(blob);
     try {
       const drop = detector.feed(grayFrom(bmp), performance.now());
       showDetector();
@@ -299,7 +313,14 @@ $<HTMLInputElement>("file").onchange = async (ev) => {
 
 scanBtn.onclick = () => {
   if (mode === "esp") station.send({ cmd: "snap" });
-  else if (mode === "cam") runScan(captureJpeg(video), "webcam");
+  else if (mode === "cam") {
+    const g = grayFrom(video);
+    const box = detector.changedBox(g);
+    const b = box ? padBox(box) : null;
+    if (b) showBox(b);
+    runScan(b ? cropJpeg(video, video.videoWidth, video.videoHeight, b) : captureJpeg(video), "webcam");
+    detector.rebase(g);
+  }
 };
 
 // ---------- boot ----------
