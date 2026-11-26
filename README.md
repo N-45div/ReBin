@@ -40,7 +40,7 @@ Every model call goes through the Firebase AI Logic Web SDK (`firebase/ai`), rou
 |---|---|---|---|
 | **1. On-device** | Every drop, on a hub with Gemini Nano (desktop Chrome) | `PREFER_ON_DEVICE` | A busy bin sees hundreds of items a day: on-device costs nothing per item, **photos of people's trash never leave the building**, and it keeps working in a basement with no network |
 | **2. Cloud fallback** | The device has no Nano (the manager's phone) | The same call; Firebase falls back automatically | One code path everywhere |
-| **3. Cloud escalation** | Nano says `unknown` or is below the confidence threshold, and we're online | `ONLY_IN_CLOUD`, a stronger model; if that model is overloaded, the lighter cloud model | Hard items get a second opinion |
+| **3. Cloud escalation** | Nano says `unknown` or is below the confidence threshold, and we're online | `ONLY_IN_CLOUD` with a 9 s limit; a stronger model can be set in Remote Config, and falls back to the light one if it's slow, overloaded or out of quota | Hard items get a second opinion without freezing the bin |
 | Weekly report | On demand | `PREFER_IN_CLOUD`, falling back to Nano offline | Reasoning over a week of events |
 
 Both paths use **structured output** with the same schema (`responseConstraint` on-device, `responseSchema`
@@ -63,10 +63,11 @@ Cloud results: [web/public/eval/results-cloud.json](web/public/eval/results-clou
 well-lit photos; a real bin is harder (other waste, shadows, hands), and that is what escalation is for.
 
 **Why on-device first also protects the cloud.** On a free-tier project, the stronger cloud model
-(gemini-3.5-flash, used for escalation and reports) allows about 20 requests a day; testing used them up in
-minutes. A bin that sent every drop to the cloud would run out before lunch. With Nano deciding by default,
-the stronger model is kept for the rare unsure item, and if it's out of quota or overloaded, escalation
-falls back to the light model (`gemini-3.5-flash-lite`) instead of failing.
+(gemini-3.5-flash) allows about 20 requests a day (testing used them up in minutes) and took over a minute
+per answer under load. A bin that sent every drop to the cloud would run out before lunch, or keep people
+waiting. So Nano decides by default (about 5 s per item on the RTX 5050 laptop, once warmed up when the
+station opens), escalation goes to `gemini-3.5-flash-lite` (25/25, about 3 s), and every cloud call has a
+9-second limit after which the station keeps the answer it has.
 
 ## Other Firebase products
 

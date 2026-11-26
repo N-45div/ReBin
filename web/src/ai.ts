@@ -109,7 +109,30 @@ function models() {
   return cache;
 }
 
-const overloaded = (e: any) => /\b(429|500|503)\b|high demand|overloaded|unavailable|exhausted/i.test(String(e?.message ?? e));
+const overloaded = (e: any) =>
+  /\b(429|500|503)\b|high demand|overloaded|unavailable|exhausted|timed out/i.test(String(e?.message ?? e));
+
+// A bin can't wait a minute for a busy cloud model: past this, keep what we have.
+const CLOUD_TIMEOUT_MS = 9000;
+function withTimeout<T>(p: Promise<T>, ms = CLOUD_TIMEOUT_MS): Promise<T> {
+  return Promise.race([p, new Promise<T>((_, no) => setTimeout(() => no(new Error(`timed out after ${ms / 1000} s`)), ms))]);
+}
+
+// Loading Nano onto the GPU takes several seconds the first time. Do it when the station opens, not on
+// the first item someone drops in. Scans wait for it, so two calls never fight over a session.
+let warming: Promise<void> | null = null;
+export function warmUpOnDevice(): Promise<void> {
+  warming ??= (async () => {
+    const c = document.createElement("canvas");
+    c.width = c.height = 64;
+    const ctx = c.getContext("2d")!;
+    ctx.fillStyle = "#808080";
+    ctx.fillRect(0, 0, 64, 64);
+    const data = c.toDataURL("image/jpeg", 0.8).split(",")[1];
+    await models().hybrid.generateContent([PROMPT, { type: "inlineData" as const, inlineData: { mimeType: "image/jpeg", data } }]);
+  })();
+  return warming;
+}
 
 function parseVerdict(text: string): Verdict {
   let raw: any;
@@ -132,6 +155,7 @@ function parseVerdict(text: string): Verdict {
 const PROMPT = "Which waste stream does the newest item in this photo belong to?";
 
 export async function classify(jpegBase64: string): Promise<ClassifyResult> {
+  await warming?.catch(() => {});
   const { hybrid, escalation, spare } = models();
   const image = { type: "inlineData" as const, inlineData: { mimeType: "image/jpeg", data: jpegBase64 } };
   const trace: RouteStep[] = [];
@@ -161,7 +185,7 @@ export async function classify(jpegBase64: string): Promise<ClassifyResult> {
     } else {
       t0 = performance.now();
       try {
-        const r2 = await escalation.generateContent([PROMPT, image]);
+        const r2 = await withTimeout(escalation.generateContent([PROMPT, image]));
         verdict = parseVerdict(r2.response.text());
         escalated = true;
         trace.push({ tier: "cloud-escalation", source: "IN_CLOUD", model: settings.escalationModel,
@@ -173,11 +197,11 @@ export async function classify(jpegBase64: string): Promise<ClassifyResult> {
         if (overloaded(e) && settings.cloudFallbackModel !== settings.escalationModel) {
           t0 = performance.now();
           try {
-            const r3 = await spare.generateContent([PROMPT, image]);
+            const r3 = await withTimeout(spare.generateContent([PROMPT, image]));
             verdict = parseVerdict(r3.response.text());
             escalated = true;
             trace.push({ tier: "cloud-escalation", source: "IN_CLOUD", model: settings.cloudFallbackModel,
-              ms: Math.round(performance.now() - t0), reason: "Stronger model overloaded → asked the lighter cloud model" });
+              ms: Math.round(performance.now() - t0), reason: "Stronger model slow or overloaded → asked the lighter cloud model" });
           } catch (e2: any) {
             trace.push({ tier: "cloud-escalation", source: "ERROR", model: settings.cloudFallbackModel,
               ms: Math.round(performance.now() - t0), reason: "Kept the on-device answer: " + (e2?.message ?? e2) });
@@ -240,10 +264,10 @@ export async function wasteReport(summaryJson: string): Promise<{ text: string; 
   }).generateContent(REPORT_PROMPT + summaryJson);
   let res;
   try {
-    res = await ask(settings.reportModel);
+    res = await withTimeout(ask(settings.reportModel), 30_000);
   } catch (e) {
     if (!overloaded(e) || settings.reportModel === settings.cloudFallbackModel) throw e;
-    res = await ask(settings.cloudFallbackModel); // stronger model out of quota or overloaded
+    res = await withTimeout(ask(settings.cloudFallbackModel), 30_000); // stronger model slow, overloaded or out of quota
   }
   return {
     text: res.response.text(),

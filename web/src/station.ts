@@ -2,7 +2,7 @@
 // it, asks Gemini which stream it belongs to (on-device first), and warns when it's the wrong bin.
 import "./style.css";
 import { ensureSignedIn, isConfigured, loadSettings, settings } from "./firebase";
-import { classify, downloadOnDeviceModel, onDeviceStatus, type ClassifyResult } from "./ai";
+import { classify, downloadOnDeviceModel, onDeviceStatus, warmUpOnDevice, type ClassifyResult } from "./ai";
 import { Station, bytesToBase64, type FrameReason } from "./serial";
 import { captureJpeg, fileToJpeg, speak, startCamera } from "./camera";
 import { computeStats, saveScan, watchScans, type Stats } from "./store";
@@ -303,6 +303,12 @@ scanBtn.onclick = () => {
     await ensureSignedIn();
     await loadSettings();
     chip("chip-fb", `Firebase: ${settings.city}`, "ok");
+    if ((await onDeviceStatus()) === "available") {
+      chip("chip-nano", "Nano: warming up…", "warn");
+      warmUpOnDevice()
+        .then(() => chip("chip-nano", "Nano: ready", "ok"))
+        .catch((e) => { console.warn("Nano warm-up", e); refreshStatus(); });
+    }
     watchScans(500, (scans) => {
       today = computeStats(scans);
       renderStats($("stats"), today);
