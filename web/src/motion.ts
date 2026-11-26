@@ -80,6 +80,8 @@ export function padBox(b: Box, margin = 0.25, min = 0.4): Box {
   return { x, y, w, h };
 }
 
+export type DetectorState = "warming up" | "watching" | "movement" | "settling" | "paused";
+
 export class DropDetector {
   private base: Float32Array | null = null;
   private prev: Uint8Array | null = null;
@@ -88,6 +90,10 @@ export class DropDetector {
   private startedAt = -1;
   private o: DetectorOptions;
   paused = false;
+  // Last frame's readings, for the station's status line.
+  state: DetectorState = "warming up";
+  motionShare = 0;
+  changeShare = 0;
 
   constructor(opts: Partial<DetectorOptions> = {}) {
     this.o = { ...DEFAULTS, ...opts };
@@ -112,19 +118,25 @@ export class DropDetector {
     if (!this.base || now - this.startedAt < this.o.warmupMs) {
       this.rebase(gray);
       this.prev = gray;
+      this.state = "warming up";
       return null;
     }
-    const moving = this.prev ? share(diffMask(gray, this.prev, this.o.pixel)) > this.o.motion : false;
+    // Isolated specks are sensor noise (a dim bin pushes the gain up); a hand is a blob.
+    this.motionShare = this.prev ? share(denoise(diffMask(gray, this.prev, this.o.pixel))) : 0;
     this.prev = gray;
-    if (moving) {
+    if (this.motionShare > this.o.motion) {
       this.lastMotion = now;
       this.sawMotion = true;
+      this.state = "movement";
       return null;
     }
-    if (this.paused || now - this.lastMotion < this.o.settleMs) return null;
+    if (this.paused) { this.state = "paused"; return null; }
+    if (now - this.lastMotion < this.o.settleMs) { this.state = "settling"; return null; }
 
     const mask = denoise(diffMask(gray, this.base, this.o.pixel));
     const changed = share(mask);
+    this.changeShare = changed;
+    this.state = "watching";
     if (changed < this.o.minArea || !this.sawMotion) {
       // Nothing new, or a slow drift with no hand involved (light changing): follow it gently.
       const b = this.base;
@@ -146,6 +158,10 @@ let small: OffscreenCanvas | HTMLCanvasElement | null = null;
 export function grayFrom(src: CanvasImageSource): Uint8Array {
   small ??= typeof OffscreenCanvas !== "undefined" ? new OffscreenCanvas(GW, GH) : Object.assign(document.createElement("canvas"), { width: GW, height: GH });
   const ctx = small.getContext("2d", { willReadFrequently: true }) as CanvasRenderingContext2D;
+  // High-quality scaling averages each 10x10 block instead of sampling a few pixels, which removes most of
+  // the grain a dim scene puts in every frame.
+  ctx.imageSmoothingEnabled = true;
+  ctx.imageSmoothingQuality = "high";
   ctx.drawImage(src, 0, 0, GW, GH);
   const px = ctx.getImageData(0, 0, GW, GH).data;
   const g = new Uint8Array(GW * GH);

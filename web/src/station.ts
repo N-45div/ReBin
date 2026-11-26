@@ -109,6 +109,14 @@ function showBox(b: Box) {
   boxTimer = setTimeout(() => (el.hidden = true), 4000);
 }
 
+// What the drop detector sees, live: helps aim the camera and light the bin.
+function showDetector() {
+  const pct = (x: number) => `${(x * 100).toFixed(1)}%`;
+  $("detector").textContent = !autoBox.checked
+    ? "Automatic detection is off: press Scan now"
+    : `👁 ${detector.state} · movement ${pct(detector.motionShare)} · new in the bin ${pct(detector.changeShare)}`;
+}
+
 // ---------- Classify and react ----------
 function showResult(r: ClassifyResult) {
   const v = r.verdict;
@@ -205,6 +213,7 @@ async function onCameraFrame(jpeg: Uint8Array, why: FrameReason) {
     const bmp = await createImageBitmap(blob);
     try {
       const drop = detector.feed(grayFrom(bmp), performance.now());
+      showDetector();
       if (drop && autoBox.checked && !busy) {
         const box = padBox(drop.box);
         showBox(box);
@@ -269,6 +278,7 @@ $("btn-cam").onclick = async () => {
     camTimer = setInterval(() => {
       if (mode !== "cam" || video.readyState < 2) return;
       const drop = detector.feed(grayFrom(video), performance.now());
+      showDetector();
       if (drop && autoBox.checked && !busy) {
         const box = padBox(drop.box);
         showBox(box);

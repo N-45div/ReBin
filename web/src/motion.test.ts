@@ -90,6 +90,25 @@ test("two items dropped one after the other give two drops", () => {
   assert.ok(second.drops[0].box.x < 0.4, "second drop is boxed around the packet");
 });
 
+test("a grainy, dim camera still settles and still sees a drop", () => {
+  const d = new DropDetector();
+  const grainy = (rects: Rect[]) => {
+    const g = frame(rects, -30);
+    for (let i = 0; i < g.length; i++) g[i] = Math.max(0, Math.min(255, g[i] + (rand() - 0.5) * 30));
+    return g;
+  };
+  let t = 0;
+  const drops: unknown[] = [];
+  const feed = (n: number, rects: Rect[]) => {
+    for (let i = 0; i < n; i++) { t += 330; const r = d.feed(grainy(rects), t); if (r) drops.push(r); }
+  };
+  feed(10, []);
+  assert.equal(d.state, "watching", "grain alone must not read as movement");
+  feed(3, [hand(30)]);
+  feed(6, [banana]);
+  assert.equal(drops.length, 1);
+});
+
 test("padBox keeps the crop inside the frame and at least the minimum size", () => {
   const b = padBox({ x: 0.9, y: 0.9, w: 0.05, h: 0.05 });
   assert.ok(b.x + b.w <= 1 && b.y + b.h <= 1 && b.w >= 0.4 && b.h >= 0.4);
