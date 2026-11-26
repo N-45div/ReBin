@@ -30,19 +30,19 @@
 #if defined(BOARD_S3_CAM_KIT)
   // OceanLabz ESP32-S3 WROOM N16R8 CAM (dual USB-C) + 1.8" ST7735 + MAX98357A, wired with jumpers.
   // Left alone: 0/45/46 (boot straps), 19/20 (USB), 35-37 (octal PSRAM), 43/44 (USB-serial port), 48 (RGB LED).
-  // 38-40 are the SD slot's: free while no card is in it.
+  // 38-40 are the SD slot's: free while no card is in it. The board has one 3V3 pin, so the screen's
+  // backlight runs from GPIO 42. GPIO 2 also drives the board's IO2 LED: it flickers with the screen.
   #define BOARD_NAME "ReBin camera (ESP32-S3 CAM)"
   #define SPK_I2S_BCLK   39   // MAX98357A BCLK
   #define SPK_I2S_LRCK   38   // MAX98357A LRC
   #define SPK_I2S_DOUT   40   // MAX98357A DIN
-  #define MIC_I2S_SCK    42   // INMP441 (not used yet)
-  #define MIC_I2S_WS     41
+  #define MIC_I2S_WS     41   // INMP441 (not used yet; needs a third ground/3V3 split)
   #define MIC_I2S_SD      3
   #define RGB_LED_PIN    48
   #define STATUS_LED     -1
   #define HAS_TFT 1
-  // {cs, dc, rst, bl, mosi, sclk}; the screen's LED pin goes to 3V3, so bl is -1.
-  #define TFT_MAPS_INIT {{14, 2, 1, -1, 47, 21}, {14, 2, 1, -1, 47, 21}}
+  // {cs, dc, rst, bl, mosi, sclk}
+  #define TFT_MAPS_INIT {{14, 2, 1, 42, 47, 21}, {14, 2, 1, 42, 47, 21}}
 #elif defined(BOARD_OCEANLABZ_AI_EXPLORER)
   // github.com/ocean-labz/OceanLabz-AI-Explorer-S3-Board (tools/pin_configuration/pins_ai_explorer_s3.h)
   #define BOARD_NAME "OceanLabz AI Explorer S3"
