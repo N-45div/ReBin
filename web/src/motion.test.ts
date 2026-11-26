@@ -109,6 +109,24 @@ test("a grainy, dim camera still settles and still sees a drop", () => {
   assert.equal(drops.length, 1);
 });
 
+test("taking an item back out is not a drop, and putting it back is", () => {
+  const d = new DropDetector();
+  const put = play(d, [[15, []], [3, [hand(30)]], [15, [banana]]]);
+  const takeOut = play(d, [[3, [hand(36), banana]], [15, []]], put.t);
+  const putBack = play(d, [[3, [hand(30)]], [15, [banana]]], takeOut.t);
+  assert.equal(put.drops.length, 1, "the drop counts");
+  assert.equal(takeOut.drops.length, 0, "taking it out reveals the bin as it was: not a drop");
+  assert.equal(putBack.drops.length, 1, "putting it back counts again");
+});
+
+test("taking out the top item of two is not a drop", () => {
+  const d = new DropDetector();
+  const two = play(d, [[15, []], [3, [hand(30)]], [15, [banana]], [3, [hand(10), banana]], [15, [banana, packet]]]);
+  const out = play(d, [[3, [hand(10), banana, packet]], [15, [banana]]], two.t);
+  assert.equal(two.drops.length, 2);
+  assert.equal(out.drops.length, 0);
+});
+
 test("padBox keeps the crop inside the frame and at least the minimum size", () => {
   const b = padBox({ x: 0.9, y: 0.9, w: 0.05, h: 0.05 });
   assert.ok(b.x + b.w <= 1 && b.y + b.h <= 1 && b.w >= 0.4 && b.h >= 0.4);

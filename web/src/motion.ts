@@ -84,6 +84,9 @@ export type DetectorState = "warming up" | "watching" | "movement" | "settling" 
 
 export class DropDetector {
   private base: Float32Array | null = null;
+  // What the bin looked like before each counted drop, newest last. Taking an item back out reveals the
+  // newest of these again: that's a removal, not a drop.
+  private before: Float32Array[] = [];
   private prev: Uint8Array | null = null;
   private lastMotion = -Infinity;
   private sawMotion = false;
@@ -107,8 +110,16 @@ export class DropDetector {
     return s < this.o.minArea || s > this.o.maxArea ? null : bbox(mask);
   }
 
-  /** What the bin looks like now becomes "empty". */
+  /** Something was counted: what the bin looks like now becomes its new "empty" state. */
   rebase(gray: ArrayLike<number>) {
+    if (this.base) {
+      this.before.push(this.base);
+      if (this.before.length > 8) this.before.shift();
+    }
+    this.setBase(gray);
+  }
+
+  private setBase(gray: ArrayLike<number>) {
     this.base = Float32Array.from(gray);
     this.sawMotion = false;
   }
@@ -116,15 +127,30 @@ export class DropDetector {
   reset() {
     this.base = null;
     this.prev = null;
+    this.before = [];
     this.sawMotion = false;
     this.startedAt = -1;
+  }
+
+  // Do the changed pixels now look like the bin did before the last drop? Then something was taken out.
+  private isRemoval(gray: ArrayLike<number>, mask: Uint8Array): boolean {
+    const earlier = this.before[this.before.length - 1];
+    if (!earlier) return false;
+    const shift = mean(gray) - mean(earlier);
+    let changed = 0, stillDifferent = 0;
+    for (let i = 0; i < mask.length; i++) {
+      if (!mask[i]) continue;
+      changed++;
+      if (Math.abs(gray[i] - earlier[i] - shift) > this.o.pixel) stillDifferent++;
+    }
+    return changed > 0 && stillDifferent / changed < 0.35;
   }
 
   /** Feed one GWxGH grayscale frame. Returns a drop when the scene settles with something new in it. */
   feed(gray: Uint8Array, now: number): Drop | null {
     if (this.startedAt < 0) this.startedAt = now;
     if (!this.base || now - this.startedAt < this.o.warmupMs) {
-      this.rebase(gray);
+      this.setBase(gray);
       this.prev = gray;
       this.state = "warming up";
       return null;
@@ -152,8 +178,19 @@ export class DropDetector {
       if (changed < this.o.minArea) this.sawMotion = false;
       return null;
     }
+    if (changed > this.o.maxArea) {
+      // The whole scene changed (light switched, camera moved): start over quietly.
+      this.before = [];
+      this.setBase(gray);
+      return null;
+    }
+    if (this.isRemoval(gray, mask)) {
+      // An item was taken back out: the bin is in its earlier state again.
+      this.before.pop();
+      this.setBase(gray);
+      return null;
+    }
     this.rebase(gray);
-    if (changed > this.o.maxArea) return null; // the whole scene changed: start over quietly
     const box = bbox(mask);
     return box ? { box, changed } : null;
   }

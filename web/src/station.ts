@@ -172,8 +172,12 @@ async function runScan(b64: string, device: string) {
   busy = true;
   detector.paused = true;
   scanBtn.disabled = true;
-  $("result").classList.add("thinking");
-  $("r-verdict").textContent = "";
+  // Start from a clean card, so the last item's verdict doesn't sit under "Looking…".
+  const card = $("result");
+  card.classList.add("thinking", "idle");
+  card.style.removeProperty("--bin");
+  for (const id of ["r-verdict", "r-item", "r-tip", "r-source", "r-conf"]) $(id).textContent = "";
+  $("trace").innerHTML = "";
   $("r-bin").textContent = "Looking…";
   sendShow({ bg: "#10151a", title: "REBIN", big: "Looking...", sub: "", foot: "" });
   try {
