@@ -12,7 +12,7 @@
 
 import { getGenerativeModel, InferenceMode, InferenceSource, Schema, type GenerativeModel } from "firebase/ai";
 import { ai, settings } from "./firebase";
-import { VERDICTS, type VerdictStream } from "./rules";
+import { VERDICTS, isContamination, type Mount, type VerdictStream } from "./rules";
 
 export type Verdict = {
   item: string;
@@ -60,6 +60,8 @@ India's Solid Waste Management Rules, 2026:
 recyclable is true only for clean, dry paper, cardboard, rigid plastic, metal or glass.
 The bin itself is not the item: ignore its walls, its liner bag and any sheet lining its bottom (a bin can
 be a cardboard box). If you only see the bin, answer unknown.
+Look-alikes: brown crumpled or shredded packing paper and cardboard scraps are dry, not leaves or food;
+cables and wires are special_care; a foil-lined snack packet is dry even if it looks metallic.
 Be honest about confidence: below 0.6 if the item is blurry, partly hidden or ambiguous.
 Respond only with JSON matching the schema.`;
 
@@ -156,7 +158,9 @@ function parseVerdict(text: string): Verdict {
 
 const PROMPT = "Which waste stream does the newest item in this photo belong to?";
 
-export async function classify(jpegBase64: string): Promise<ClassifyResult> {
+// `mount` is the bin the station watches: Nano's "wrong bin" calls get a cloud second opinion before
+// anyone is told off, while "right bin" calls stay on-device.
+export async function classify(jpegBase64: string, mount: Mount = "none"): Promise<ClassifyResult> {
   await warming?.catch(() => {});
   const { hybrid, escalation, spare } = models();
   const image = { type: "inlineData" as const, inlineData: { mimeType: "image/jpeg", data: jpegBase64 } };
@@ -179,11 +183,15 @@ export async function classify(jpegBase64: string): Promise<ClassifyResult> {
 
   // Tier 3 — escalate uncertain on-device answers to a stronger cloud model.
   const unsure = verdict.stream === "unknown" || verdict.confidence < settings.escalateBelow;
+  const accusing = isContamination(verdict, mount);
   let escalated = false;
-  if (unsure && source === "ON_DEVICE") {
+  if ((unsure || accusing) && source === "ON_DEVICE") {
+    const why = unsure
+      ? `On-device confidence below ${settings.escalateBelow}`
+      : "Nano says it's the wrong bin: checking with the cloud before warning anyone";
     if (!navigator.onLine) {
       trace.push({ tier: "cloud-escalation", source: "ERROR", model: settings.escalationModel, ms: 0,
-        reason: `Low confidence (${verdict.confidence.toFixed(2)}) but offline → kept on-device answer` });
+        reason: `${why}, but offline → kept on-device answer` });
     } else {
       t0 = performance.now();
       try {
@@ -191,8 +199,7 @@ export async function classify(jpegBase64: string): Promise<ClassifyResult> {
         verdict = parseVerdict(r2.response.text());
         escalated = true;
         trace.push({ tier: "cloud-escalation", source: "IN_CLOUD", model: settings.escalationModel,
-          ms: Math.round(performance.now() - t0),
-          reason: `On-device confidence below ${settings.escalateBelow} → asked a stronger cloud model` });
+          ms: Math.round(performance.now() - t0), reason: `${why} → asked the cloud model` });
       } catch (e: any) {
         trace.push({ tier: "cloud-escalation", source: "ERROR", model: settings.escalationModel,
           ms: Math.round(performance.now() - t0), reason: "Escalation failed: " + (e?.message ?? e) });

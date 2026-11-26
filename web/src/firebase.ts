@@ -66,7 +66,7 @@ const defaults: Settings = {
   city: "delhi",
   rules: DEFAULT_RULES,
   classifyMode: "PREFER_ON_DEVICE",
-  escalateBelow: 0.6,
+  escalateBelow: 0.8,  // Nano said "wet, 70%" for brown packing paper in the first real test
   cloudFallbackModel: "gemini-3.5-flash-lite",
   // Escalation sends Nano's unsure items to a cloud model. flash-lite scored 25/25 in ~3 s; the stronger
   // gemini-3.5-flash allows ~20 requests a day on the free tier and took over a minute in testing. A

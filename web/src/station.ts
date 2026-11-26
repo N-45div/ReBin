@@ -177,7 +177,7 @@ async function runScan(b64: string, device: string) {
   $("r-bin").textContent = "Looking…";
   sendShow({ bg: "#10151a", title: "REBIN", big: "Looking...", sub: "", foot: "" });
   try {
-    const r = await classify(b64);
+    const r = await classify(b64, mount);
     showResult(r);
     // An "unknown" is usually a false trigger (a shadow, a hand): show it, but don't log it.
     if (isConfigured && r.verdict.stream !== "unknown") saveScan(r, device, mount);
@@ -195,6 +195,23 @@ async function runScan(b64: string, device: string) {
 }
 
 // ---------- ReBin camera (ESP32-S3 over USB) ----------
+// Drops are spotted on the 640x480 stream; the item is then classified from a 1024x768 photo the camera
+// takes on request, cropped to the same box. If the photo doesn't come, the stream frame is used.
+let pendingDrop: { box: Box; fallback: string; timer: number } | null = null;
+
+function scanDrop(box: Box, fallbackJpeg: string) {
+  showBox(box);
+  if (!station.connected) { runScan(fallbackJpeg, "rebin-camera"); return; }
+  detector.paused = true;
+  const timer = setTimeout(() => {
+    const p = pendingDrop;
+    pendingDrop = null;
+    if (p) runScan(p.fallback, "rebin-camera");
+  }, 2500);
+  pendingDrop = { box, fallback: fallbackJpeg, timer };
+  station.send({ cmd: "snap" });
+}
+
 let decoding = false;
 async function onCameraFrame(jpeg: Uint8Array, why: FrameReason) {
   if (why === "stream" && decoding) return; // behind: skip this frame
@@ -207,6 +224,18 @@ async function onCameraFrame(jpeg: Uint8Array, why: FrameReason) {
     frame.hidden = false;
     $("placeholder").hidden = true;
     const bmp = await createImageBitmap(blob);
+    if (why !== "stream" && pendingDrop) {
+      // The high-res photo of a drop we just spotted: crop it to the same box.
+      const p = pendingDrop;
+      pendingDrop = null;
+      clearTimeout(p.timer);
+      try {
+        runScan(cropJpeg(bmp, bmp.width, bmp.height, p.box, 800), "rebin-camera");
+      } finally {
+        bmp.close();
+      }
+      return;
+    }
     if (why !== "stream") {
       // Button or "Scan now": crop around whatever is new in the bin, else send the whole view.
       try {
@@ -228,10 +257,9 @@ async function onCameraFrame(jpeg: Uint8Array, why: FrameReason) {
     try {
       const drop = detector.feed(grayFrom(bmp), performance.now());
       showDetector();
-      if (drop && autoBox.checked && !busy) {
+      if (drop && autoBox.checked && !busy && !pendingDrop) {
         const box = padBox(drop.box);
-        showBox(box);
-        runScan(cropJpeg(bmp, bmp.width, bmp.height, box), "rebin-camera");
+        scanDrop(box, cropJpeg(bmp, bmp.width, bmp.height, box));
       }
     } finally {
       bmp.close();

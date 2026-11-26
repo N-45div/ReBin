@@ -178,7 +178,8 @@ static bool initCamera() {
   c.pixel_format = PIXFORMAT_JPEG;
   c.grab_mode = CAMERA_GRAB_LATEST;
   if (psramFound()) {
-    c.frame_size = FRAMESIZE_VGA;   // 640x480: plenty for Nano, small over USB
+    // Buffers sized for 1024x768 (the photo we classify); the stream then runs at 640x480.
+    c.frame_size = FRAMESIZE_XGA;
     c.jpeg_quality = 12;
     c.fb_count = 2;
     c.fb_location = CAMERA_FB_IN_PSRAM;
@@ -195,6 +196,7 @@ static bool initCamera() {
   }
   sensor_t *s = esp_camera_sensor_get();
   if (s) {
+    if (psramFound()) s->set_framesize(s, FRAMESIZE_VGA);
     switch (s->id.PID) {
       case OV2640_PID: sensorName = "OV2640"; break;
       case OV3660_PID: sensorName = "OV3660"; s->set_vflip(s, 1); s->set_brightness(s, 1); break;
@@ -209,11 +211,18 @@ static bool initCamera() {
 // few, so the board doesn't spend its life blocked on USB.
 static bool sendFrame(const char *why) {
   if (!camOk) { logMsg("no camera"); return false; }
-  camera_fb_t *fb = esp_camera_fb_get();
-  if (fb && strcmp(why, "stream") != 0) {   // a snap should show the scene now, not a buffered frame
-    esp_camera_fb_return(fb);
+  const bool still = strcmp(why, "stream") != 0;
+  sensor_t *s = esp_camera_sensor_get();
+  // A photo to classify: switch to 1024x768 and drop the frames still in the old size, so it shows the
+  // scene now at full detail. The stream switches back to 640x480 afterwards.
+  const bool hires = still && psramFound() && s;
+  if (hires) s->set_framesize(s, FRAMESIZE_XGA);
+  camera_fb_t *fb = nullptr;
+  for (int i = 0; i < (still ? 3 : 1); i++) {
+    if (fb) esp_camera_fb_return(fb);
     fb = esp_camera_fb_get();
   }
+  if (hires) s->set_framesize(s, FRAMESIZE_VGA);
   if (!fb) { logMsg("capture failed"); return false; }
   const size_t len = fb->len;
   sendJson(String("{\"evt\":\"jpeg\",\"len\":") + len + ",\"why\":\"" + why + "\"}");
