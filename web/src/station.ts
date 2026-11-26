@@ -118,7 +118,24 @@ function showDetector() {
 }
 
 // ---------- Classify and react ----------
-function showResult(r: ClassifyResult) {
+// A floppy bag, or a hand adjusting an item, settles several times: the same spot and the same stream
+// within 20 s is the same item, so it isn't counted or announced again.
+let lastCounted: { box: Box; stream: string; at: number } | null = null;
+function overlap(a: Box, b: Box) {
+  const w = Math.max(0, Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x));
+  const h = Math.max(0, Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y));
+  const inter = w * h;
+  return inter / (a.w * a.h + b.w * b.h - inter);
+}
+function sameItemAgain(box: Box | undefined, stream: string): boolean {
+  const now = performance.now();
+  const again = !!box && !!lastCounted && now - lastCounted.at < 20_000 && lastCounted.stream === stream &&
+    overlap(box, lastCounted.box) > 0.5;
+  if (box) lastCounted = { box, stream, at: now };
+  return again;
+}
+
+function showResult(r: ClassifyResult, quiet = false) {
   const v = r.verdict;
   const bin = settings.rules.bins[v.stream] ?? settings.rules.bins.unknown;
   const wrong = isContamination(v, mount);
@@ -135,7 +152,8 @@ function showResult(r: ClassifyResult) {
   const src = { source: r.trace[0].source === "ON_DEVICE" ? "ON_DEVICE" : "IN_CLOUD", escalated: r.escalated } as const;
   $("r-source").textContent = `${sourceLabel(src)} · ${total} ms`;
   $("r-source").dataset.src = r.escalated ? "esc" : src.source;
-  $("r-conf").textContent = `confidence ${(v.confidence * 100).toFixed(0)}%`;
+  $("r-conf").textContent = `confidence ${(v.confidence * 100).toFixed(0)}%` +
+    (quiet ? " · same item as before, not counted again" : "");
   $("trace").innerHTML = "";
   for (const t of r.trace) {
     const li = document.createElement("li");
@@ -151,9 +169,10 @@ function showResult(r: ClassifyResult) {
   const say = wrong
     ? `Wrong bin. ${v.tip || `That's ${bin.name.toLowerCase()}.`}`
     : v.stream === "special_care" || v.stream === "unknown" || speakAll.checked ? v.tip || bin.name : "";
-  if (say) speak(say);
+  if (say && !quiet) speak(say);
 
-  const tones = wrong ? TONES.wrong : v.stream === "special_care" ? TONES.special : v.stream === "unknown" ? TONES.unsure : TONES.ok;
+  const tones = quiet ? [] : wrong ? TONES.wrong : v.stream === "special_care" ? TONES.special
+    : v.stream === "unknown" ? TONES.unsure : TONES.ok;
   showingResult = true;
   sendShow({
     bg: wrong ? "#b91c1c" : bin.color,
@@ -167,7 +186,7 @@ function showResult(r: ClassifyResult) {
   idleTimer = setTimeout(showIdle, 7000);
 }
 
-async function runScan(b64: string, device: string) {
+async function runScan(b64: string, device: string, box?: Box) {
   if (busy) return;
   busy = true;
   detector.paused = true;
@@ -182,9 +201,10 @@ async function runScan(b64: string, device: string) {
   sendShow({ bg: "#10151a", title: "REBIN", big: "Looking...", sub: "", foot: "" });
   try {
     const r = await classify(b64, mount);
-    showResult(r);
+    const again = sameItemAgain(box, r.verdict.stream);
+    showResult(r, again);
     // An "unknown" is usually a false trigger (a shadow, a hand): show it, but don't log it.
-    if (isConfigured && r.verdict.stream !== "unknown") saveScan(r, device, mount);
+    if (isConfigured && r.verdict.stream !== "unknown" && !again) saveScan(r, device, mount);
   } catch (e: any) {
     console.error(e);
     $("r-bin").textContent = "Scan failed";
@@ -205,12 +225,12 @@ let pendingDrop: { box: Box; fallback: string; timer: number } | null = null;
 
 function scanDrop(box: Box, fallbackJpeg: string) {
   showBox(box);
-  if (!station.connected) { runScan(fallbackJpeg, "rebin-camera"); return; }
+  if (!station.connected) { runScan(fallbackJpeg, "rebin-camera", box); return; }
   detector.paused = true;
   const timer = setTimeout(() => {
     const p = pendingDrop;
     pendingDrop = null;
-    if (p) runScan(p.fallback, "rebin-camera");
+    if (p) runScan(p.fallback, "rebin-camera", p.box);
   }, 2500);
   pendingDrop = { box, fallback: fallbackJpeg, timer };
   station.send({ cmd: "snap" });
@@ -234,7 +254,7 @@ async function onCameraFrame(jpeg: Uint8Array, why: FrameReason) {
       pendingDrop = null;
       clearTimeout(p.timer);
       try {
-        runScan(cropJpeg(bmp, bmp.width, bmp.height, p.box, 800), "rebin-camera");
+        runScan(cropJpeg(bmp, bmp.width, bmp.height, p.box, 800), "rebin-camera", p.box);
       } finally {
         bmp.close();
       }
@@ -248,7 +268,7 @@ async function onCameraFrame(jpeg: Uint8Array, why: FrameReason) {
         if (box) {
           const b = padBox(box);
           showBox(b);
-          runScan(cropJpeg(bmp, bmp.width, bmp.height, b), "rebin-camera");
+          runScan(cropJpeg(bmp, bmp.width, bmp.height, b), "rebin-camera", b);
         } else {
           runScan(bytesToBase64(jpeg), "rebin-camera");
         }
@@ -328,7 +348,7 @@ $("btn-cam").onclick = async () => {
       if (drop && autoBox.checked && !busy) {
         const box = padBox(drop.box);
         showBox(box);
-        runScan(cropJpeg(video, video.videoWidth, video.videoHeight, box), "webcam");
+        runScan(cropJpeg(video, video.videoWidth, video.videoHeight, box), "webcam", box);
       }
     }, 150);
   } catch (e: any) { alert("Camera error: " + e.message); }
@@ -350,7 +370,7 @@ scanBtn.onclick = () => {
     const box = detector.changedBox(g);
     const b = box ? padBox(box) : null;
     if (b) showBox(b);
-    runScan(b ? cropJpeg(video, video.videoWidth, video.videoHeight, b) : captureJpeg(video), "webcam");
+    runScan(b ? cropJpeg(video, video.videoWidth, video.videoHeight, b) : captureJpeg(video), "webcam", b ?? undefined);
     detector.rebase(g);
   }
 };
