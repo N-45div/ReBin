@@ -81,7 +81,10 @@ h3 { margin: 18px 0 8px; font-size: 0.95rem; color: var(--muted); }
 .cat-bar i { display: block; height: 100%; }
 .cat-n { text-align: right; color: var(--muted); }
 .report-row { display: flex; gap: 10px; align-items: center; margin-top: 16px; }
-.report { white-space: pre-wrap; margin-top: 10px; font-size: 0.92rem; line-height: 1.5; }
+.report { margin-top: 10px; font-size: 0.92rem; line-height: 1.5; }
+.report p { margin: 0 0 8px; color: var(--muted); }
+.report ul { margin: 0; padding-left: 18px; }
+.report li { margin-bottom: 6px; }
 .foot { text-align: center; color: var(--muted); font-size: 0.8rem; padding: 20px; }
 .foot a { color: inherit; }
 

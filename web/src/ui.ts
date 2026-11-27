@@ -7,6 +7,28 @@ export function esc(s: string): string {
   return s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
 }
 
+// Just enough markdown for a model-written report: bullets, bold, italics. Everything is escaped first,
+// so the model can't inject HTML.
+export function miniMarkdown(text: string): string {
+  const inline = (s: string) =>
+    esc(s).replace(/\*\*(.+?)\*\*/g, "<b>$1</b>").replace(/(^|[^*])\*([^*\s][^*]*?)\*(?!\*)/g, "$1<i>$2</i>");
+  const out: string[] = [];
+  let list = false;
+  for (const raw of text.split(/\r?\n/)) {
+    const line = raw.trim();
+    const bullet = line.match(/^[*-]\s+(.*)$/);
+    if (bullet) {
+      if (!list) { out.push("<ul>"); list = true; }
+      out.push(`<li>${inline(bullet[1])}</li>`);
+      continue;
+    }
+    if (list) { out.push("</ul>"); list = false; }
+    if (line) out.push(`<p>${inline(line)}</p>`);
+  }
+  if (list) out.push("</ul>");
+  return out.join("");
+}
+
 export function sourceLabel(s: Pick<ScanEvent, "source" | "escalated">): string {
   return s.escalated ? "☁ escalated to cloud" : s.source === "ON_DEVICE" ? "⚡ on-device" : "☁ cloud";
 }
