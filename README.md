@@ -22,10 +22,12 @@ dry bin) can spoil a whole batch of compost or recyclables.
 A ReBin camera hangs over a bin and is told which stream that bin is for. Then, with no button to press:
 
 1. **It notices each drop.** It watches the camera feed for motion followed by a still scene with something
-   new in it, and crops around the new item ([web/src/motion.ts](web/src/motion.ts), unit-tested).
+   new in it, tells drops from items being taken out, and crops around the new item
+   ([web/src/motion.ts](web/src/motion.ts), unit-tested). The camera then takes a 1024×768 photo of it.
 2. **Gemini decides which stream the item belongs to**, on-device by default.
-3. **It checks the bin.** The right bin gets a chime. The wrong bin gets a red screen and, out loud,
-   *"Wrong bin. Chips packets are dry waste."* Batteries and medicines get handling advice.
+3. **It checks the bin.** The right bin gets a chime. A wrong bin is confirmed by the cloud, then gets a
+   red screen and, out loud, *"Wrong bin. Chips packets are dry waste."* Batteries and medicines get
+   handling advice.
 4. **It logs the item** (item, stream, estimated grams, wrong bin or not, where the AI ran) to Firestore,
    with no photos stored.
 5. **The manager's dashboard** shows kg per stream today, the wrong-bin rate, the most common mistakes, a
@@ -40,7 +42,7 @@ Every model call goes through the Firebase AI Logic Web SDK (`firebase/ai`), rou
 |---|---|---|---|
 | **1. On-device** | Every drop, on a hub with Gemini Nano (desktop Chrome) | `PREFER_ON_DEVICE` | A busy bin sees hundreds of items a day: on-device costs nothing per item, **photos of people's trash never leave the building**, and it keeps working in a basement with no network |
 | **2. Cloud fallback** | The device has no Nano (the manager's phone) | The same call; Firebase falls back automatically | One code path everywhere |
-| **3. Cloud escalation** | Nano says `unknown` or is below the confidence threshold, and we're online | `ONLY_IN_CLOUD` with a 9 s limit; a stronger model can be set in Remote Config, and falls back to the light one if it's slow, overloaded or out of quota | Hard items get a second opinion without freezing the bin |
+| **3. Cloud escalation** | Nano says `unknown`, is below the confidence threshold, or says the item is in the wrong bin, and we're online | `ONLY_IN_CLOUD` with a 9 s limit; a stronger model can be set in Remote Config, and falls back to the light one if it's slow, overloaded or out of quota | Hard items get a second opinion without freezing the bin |
 | Weekly report | On demand | `PREFER_IN_CLOUD`, falling back to Nano offline | Reasoning over a week of events |
 
 Both paths use **structured output** with the same schema (`responseConstraint` on-device, `responseSchema`
@@ -61,6 +63,24 @@ the hub at [/eval.html](https://rebin-meter.web.app/eval.html).
 
 Cloud results: [web/public/eval/results-cloud.json](web/public/eval/results-cloud.json). These are clear,
 well-lit photos; a real bin is harder (other waste, shadows, hands), and that is what escalation is for.
+
+### On a real bin
+
+The first afternoon with the camera over a cardboard-box bin found seven problems that the photo set
+didn't. Each one is fixed in the code:
+
+| What happened | Fix |
+|---|---|
+| The first drop took 80 s: Nano loading onto the GPU, then a cloud model "thinking" | Nano warms up when the station opens; every cloud call gives up after 9 s |
+| In a dim bin, camera grain read as constant movement, so drops never fired | Frames are averaged when shrunk, and isolated specks are ignored |
+| *Scan now* answered "cardboard": the bin was a cardboard box | The prompt says the bin isn't the item; scans crop to what's new |
+| Nano called brown packing paper "organic, 70%" and a ribbon cable "paper strip, 85%" from soft 640×480 crops | Drops are spotted on the stream, then classified from a 1024×768 photo; escalation below 80% |
+| A false "wrong bin!" is worse than a slow answer | Every wrong-bin call from Nano gets a cloud second opinion before anyone is warned |
+| Lifting an item out revealed the liner, logged as "tissue" or "sanitary pad" | The detector remembers the bin before each drop: going back to that state is a removal |
+| A floppy courier bag was counted 7 times as it settled | Same spot and same stream within 20 s is the same item |
+
+After the fixes, every item dropped in the session was classified correctly: packing paper, cardboard and
+courier bags as dry, and a medicine strip as special care.
 
 **Why on-device first also protects the cloud.** On a free-tier project, the stronger cloud model
 (gemini-3.5-flash) allows about 20 requests a day (testing used them up in minutes) and took over a minute
