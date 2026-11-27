@@ -5,8 +5,8 @@ import "./style.css";
 import { ensureSignedIn, isConfigured, loadSettings, settings } from "./firebase";
 import { classify, onDeviceStatus, wasteReport } from "./ai";
 import { captureJpeg, speak, startCamera } from "./camera";
-import { computeStats, saveScan, watchScans, type ScanEvent } from "./store";
-import { esc, renderStats, sourceLabel } from "./ui";
+import { STATION_ID, computeStats, saveScan, watchScans, type ScanEvent } from "./store";
+import { esc, miniMarkdown, renderStats, sourceLabel } from "./ui";
 import type { Stream } from "./rules";
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -16,9 +16,12 @@ let all: ScanEvent[] = [];
 
 function renderRecent(scans: ScanEvent[]) {
   const bins = settings.rules.bins;
-  const rows = scans.slice(0, 15).map((s) => {
+  const today = new Date().toDateString();
+  const rows = scans.slice(0, 8).map((s) => {
     const bin = bins[s.stream] ?? bins.unknown;
-    const t = s.createdAt ? s.createdAt.toDate().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) : "now";
+    const d = s.createdAt?.toDate();
+    const time = d?.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+    const t = !d ? "now" : d.toDateString() === today ? time : `${d.toLocaleDateString([], { day: "numeric", month: "short" })}, ${time}`;
     const where = s.contaminated ? ` · in the ${esc(bins[s.bin as Stream]?.short ?? s.bin)} bin ✗` : "";
     return `<li class="${s.contaminated ? "bad" : ""}">
       <span class="dot" style="background:${bin.color}"></span>
@@ -49,7 +52,7 @@ $("btn-report").onclick = async () => {
       escalated_to_cloud_pct: s.escalatedPct,
     };
     const r = await wasteReport(JSON.stringify(summary));
-    $("report").textContent = r.text;
+    $("report").innerHTML = miniMarkdown(r.text);
     $("report-src").textContent = r.source === "ON_DEVICE" ? "⚡ written on-device (offline)" : "☁ written in the cloud";
   } catch (e: any) {
     $("report").textContent = "Report failed: " + (e?.message ?? e);
@@ -92,6 +95,7 @@ $("btn-scan").onclick = async () => {
 };
 
 (async () => {
+  document.querySelector(".brand small")!.textContent = `dashboard · ${STATION_ID}`;
   const nano = await onDeviceStatus();
   const onDevice = nano === "available";
   $("chip-mode").textContent = onDevice ? "⚡ Nano on this device" : "☁ cloud mode";

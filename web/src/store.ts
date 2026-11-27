@@ -6,7 +6,9 @@ import { auth, db } from "./firebase";
 import type { ClassifyResult } from "./ai";
 import { STREAMS, VERDICTS, isContamination, type Mount, type Stream, type VerdictStream } from "./rules";
 
-export const STATION_ID = new URLSearchParams(location.search).get("station") || "demo-society";
+// Which site's bins: ?station=home-kitchen. Both the station and the dashboard read it.
+export const STATION_ID =
+  (new URLSearchParams(location.search).get("station") ?? "").replace(/[^a-z0-9-]/gi, "").slice(0, 40) || "demo-society";
 
 export type ScanEvent = {
   item: string;
@@ -106,7 +108,7 @@ export function computeStats(all: ScanEvent[], since: Date | null = startOfToday
     count[s.stream]++;
     if (s.stream !== "unknown") kg[s.stream] += s.massG / 1000;
     totalG += s.massG;
-    if (s.source === "ON_DEVICE") onDevice++;
+    if (s.source === "ON_DEVICE" && !s.escalated) onDevice++; // Nano's answer was final
     if (s.escalated) esc++;
     if (s.bin !== "none") binned++;
     if (s.contaminated) {

@@ -1,7 +1,7 @@
 // Firebase bootstrap: App, App Check, Auth, Firestore, Remote Config, AI Logic.
 import { initializeApp } from "firebase/app";
 import { initializeAppCheck, ReCaptchaEnterpriseProvider } from "firebase/app-check";
-import { getAuth, signInAnonymously, onAuthStateChanged, type User } from "firebase/auth";
+import { getAuth, signInAnonymously, type User } from "firebase/auth";
 import { initializeFirestore, persistentLocalCache, persistentMultipleTabManager } from "firebase/firestore";
 import { getRemoteConfig, fetchAndActivate, getValue } from "firebase/remote-config";
 import { getAI, GoogleAIBackend } from "firebase/ai";
@@ -42,13 +42,12 @@ export const db = initializeFirestore(app, {
 export const auth = getAuth(app);
 export const ai = getAI(app, { backend: new GoogleAIBackend() });
 
-export function ensureSignedIn(): Promise<User> {
-  return new Promise((resolve, reject) => {
-    const off = onAuthStateChanged(auth, (u) => {
-      if (u) { off(); resolve(u); }
-    });
-    signInAnonymously(auth).catch((e) => { off(); reject(e); });
-  });
+// A station that signed in before keeps its identity with no network: wait for the saved session and
+// only sign in when there isn't one (so the offline demo boots).
+export async function ensureSignedIn(): Promise<User> {
+  await auth.authStateReady();
+  if (auth.currentUser) return auth.currentUser;
+  return (await signInAnonymously(auth)).user;
 }
 
 // ---------- Remote Config: routing knobs + bin rules ----------

@@ -5,7 +5,7 @@ import { ensureSignedIn, isConfigured, loadSettings, settings } from "./firebase
 import { classify, downloadOnDeviceModel, onDeviceStatus, warmUpOnDevice, type ClassifyResult } from "./ai";
 import { Station, bytesToBase64, type FrameReason } from "./serial";
 import { captureJpeg, fileToJpeg, speak, startCamera } from "./camera";
-import { computeStats, saveScan, watchScans, type Stats } from "./store";
+import { STATION_ID, computeStats, saveScan, watchScans, type Stats } from "./store";
 import { TONES, isContamination, type Mount } from "./rules";
 import { DropDetector, cropJpeg, grayFrom, padBox, type Box } from "./motion";
 import { renderStats, sourceLabel } from "./ui";
@@ -376,6 +376,7 @@ scanBtn.onclick = () => {
 };
 
 // ---------- boot ----------
+$<HTMLAnchorElement>("dash-link").href = `/display.html?station=${encodeURIComponent(STATION_ID)}`;
 (async () => {
   refreshStatus();
   if (!isConfigured) {
@@ -385,7 +386,7 @@ scanBtn.onclick = () => {
   try {
     await ensureSignedIn();
     await loadSettings();
-    chip("chip-fb", `Firebase: ${settings.city}`, "ok");
+    chip("chip-fb", `Firebase: ${STATION_ID}`, "ok");
     if ((await onDeviceStatus()) === "available") {
       chip("chip-nano", "Nano: warming up…", "warn");
       warmUpOnDevice()
