@@ -107,6 +107,7 @@ $("btn-scan").onclick = async () => {
   await loadSettings();
   watchScans(500, (scans) => {
     all = scans;
+    $<HTMLButtonElement>("btn-report").disabled = false; // the report needs the data first
     renderStats($("stats"), computeStats(scans));
     renderRecent(scans);
   });
