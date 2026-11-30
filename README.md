@@ -59,7 +59,7 @@ the hub at [/eval.html](https://rebin-meter.web.app/eval.html).
 | Model | Role | Right | Time per item |
 |---|---|---|---|
 | gemini-3.5-flash-lite | cloud fallback | **25/25** (two runs) | ~3.1 s |
-| Gemini Nano | on-device (RTX 5050 laptop) | run /eval.html | |
+| Gemini Nano | on-device (RTX 5050 laptop) | score it on any hub at [/eval.html](https://rebin-meter.web.app/eval.html) | ~5 s |
 
 Cloud results: [web/public/eval/results-cloud.json](web/public/eval/results-cloud.json). These are clear,
 well-lit photos; a real bin is harder (other waste, shadows, hands), and that is what escalation is for.
